@@ -211,6 +211,11 @@ class AllergenAndValidationTest {
     @Test
     void explicitNullInPatchIsRejected() throws Exception {
         long productId = createProduct("\"allergens\": [\"süt\"], \"description\": \"Açıklama\"");
+        // Boş dizge ve kesirli adet sessizce yok sayılmaz veya kırpılmaz.
+        for (String body : new String[]{"{\"price\": \"\"}", "{\"stockQuantity\": \"\"}", "{\"active\": \"\"}",
+                "{\"stockQuantity\": 1.7}", "{\"active\": 1}"}) {
+            perform(patch("/api/products/{p}", productId), body).andExpect(status().isBadRequest());
+        }
         perform(patch("/api/products/{p}", productId), "{\"description\": null, \"allergens\": null, \"price\": 5}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field", containsInAnyOrder("description", "allergens")))

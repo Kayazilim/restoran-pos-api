@@ -38,7 +38,7 @@ class AccountManagementTest extends KimlikTestSupport {
         assertThat(patched.get("sub").asString()).isEqualTo(sub);
 
         for (String invalid : List.of("{\"fullName\":null}", "{\"enabled\":null}", "{\"roles\":null}",
-                "{\"username\":null}", "{\"fullName\":\"   \"}", "{\"username\":\"   \"}", "{\"roles\":[null]}",
+                "{\"enabled\":\"\"}", "{\"enabled\":0}", "{\"username\":null}", "{\"fullName\":\"   \"}", "{\"username\":\"   \"}", "{\"roles\":[null]}",
                 "{\"roles\":[\" \"]}", "{\"roles\":[]}", "{bozuk", "{\"id\":999}")) {
             body(as(withJson(patch("/api/users/" + id), invalid), admin), 400);
         }

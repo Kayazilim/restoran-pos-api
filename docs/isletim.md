@@ -43,9 +43,9 @@ Testler `test` profiliyle H2 üzerinde çalışır; `dev` yalnız hiçbir profil
 | `SEED_DEMO_DATA` | `true` | Demo verisi |
 | `MYSQL_PORT`, `API_PORT`, `KIMLIK_PORT`, `OLLAMA_PORT` | 3306, 8080, 8081, 11434 | Host portları (MySQL ve Ollama yalnız 127.0.0.1) |
 | `JWT_ISSUER` | `http://localhost:8081` | Token `iss`; iki serviste aynı |
-| `JWT_AUDIENCE` | compose sabitler | API: `restoran-pos-api`, kimlik: `restoran-kimlik` |
+| `JWT_AUDIENCE` | `.env`: `API_JWT_AUDIENCE`, `KIMLIK_JWT_AUDIENCE` | API: `restoran-pos-api`, kimlik: `restoran-kimlik` |
 | `JWT_TTL_MINUTES` | `15` | Token ömrü |
-| `JWT_JWKS_URI`, `IDENTITY_BASE_URL` | compose verir | Kimlik servisinin iç adresi |
+| `JWT_JWKS_URI`, `IDENTITY_BASE_URL` | `.env`: `COMPOSE_JWKS_URI`, `COMPOSE_IDENTITY_URL` | Kimlik servisinin iç adresi |
 | `JWT_PRIVATE_KEY_PATH` | `/app/keys/jwt-private.pem` | Özel anahtar (yalnız kimlik) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | İzinli kaynaklar |
 | `POS_QR_BASE_URL` | `http://localhost:8080/qr` | QR kök adresi |

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Belgeleri temizler ve başlık sınırlarını aşmayan parçalara böler; her parça kendi başlığıyla başlar.
  * <p>
  * Varsayılan 500 karakter, restoran belgelerinde bir konuyu (birkaç kural veya ürün) tek parçada tutacak kadar
- * büyük, topK=5 parçanın küçük modelin 4096 belirteçlik penceresine rahatça sığacağı kadar küçüktür. 80 karakterlik
+ * büyük, topK=3 parçanın küçük modelin 4096 belirteçlik penceresine rahatça sığacağı kadar küçüktür. 80 karakterlik
  * örtüşme yaklaşık bir cümledir; parça sınırına denk gelen koşulun bağlamını korur.
  */
 @Component

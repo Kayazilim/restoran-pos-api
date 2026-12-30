@@ -40,7 +40,7 @@ public class OpenApiConfig {
                         .version(version)
                         .description(description + ". Eşzamanlı sipariş güvenliği (satır kilidi + idempotency), "
                                 + "rol ve kayıt sahipliği tabanlı erişim, mutfağa anlık bildirim (SSE) ve "
-                                + "yalnızca yüklenen belgelere dayanan (RAG) personel asistanı içerir. "
+                                + "yalnızca yüklenen belgelere dayanan (RAG) belge asistanı içerir. "
                                 + "Token almak için kimlik servisine POST http://localhost:8081/auth/login "
                                 + "{username, password} gönderin; dönen accessToken değerini sağ üstteki "
                                 + "'Authorize' penceresine yapıştırın."))
