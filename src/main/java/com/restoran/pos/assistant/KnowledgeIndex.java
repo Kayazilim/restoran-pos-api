@@ -57,6 +57,7 @@ public class KnowledgeIndex {
     private final Path storePath;
     private final Path manifestPath;
     private final String embeddingModelName;
+    private final String queryInstruction;
     private final ReentrantLock lock = new ReentrantLock();
 
     private volatile Snapshot snapshot;
@@ -67,7 +68,8 @@ public class KnowledgeIndex {
                           KnowledgeIndexState state,
                           PlatformTransactionManager transactionManager,
                           @Value("${pos.assistant.index-path}") String indexPath,
-                          @Value("${spring.ai.ollama.embedding.model}") String embeddingModelName) {
+                          @Value("${spring.ai.ollama.embedding.model}") String embeddingModelName,
+                          @Value("${pos.assistant.query-instruction}") String queryInstruction) {
         this.embeddingModelProvider = embeddingModelProvider;
         this.documentRepository = documentRepository;
         this.chunker = chunker;
@@ -77,6 +79,7 @@ public class KnowledgeIndex {
         this.storePath = Path.of(indexPath).toAbsolutePath();
         this.manifestPath = Path.of(this.storePath + ".manifest.json");
         this.embeddingModelName = embeddingModelName;
+        this.queryInstruction = queryInstruction;
     }
 
     public static String chunkId(String documentCode, int index) {
@@ -99,7 +102,8 @@ public class KnowledgeIndex {
         List<Document> found;
         try {
             found = current.store().similaritySearch(SearchRequest.builder()
-                    .query(query)
+                    // qwen3-embedding yalnız sorguda görev yönergesi bekler; belgeler yönergesiz embed edilir.
+                    .query(queryInstruction.isBlank() ? query : "Instruct: " + queryInstruction + "\nQuery:" + query)
                     .topK(topK)
                     .similarityThreshold(threshold)
                     .filterExpression(new FilterExpressionBuilder().in("accessLevel", levels).build())

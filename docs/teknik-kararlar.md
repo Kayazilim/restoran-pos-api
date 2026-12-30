@@ -45,8 +45,11 @@ Ana API bu çağrılarda isteği yapan yöneticinin token'ını iletir; ayrı bi
   model çağrısı transaction dışındadır; yorum bu arada değiştiyse sonuç yazılmaz (409).
 - **Parça boyutu 500 / örtüşme 80 karakter:** bir konu (birkaç kural veya ürün) tek parçada kalır; 5 parça 4096
   belirteçlik pencereye sığar; 80 karakter yaklaşık bir cümledir. Parçalar başlık sınırını aşmaz (`KnowledgeChunker`).
-- **topK = 5, eşik = 0.4:** `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` ile değişir. Başlangıç değeridir; etkisi
-  [rag-degerlendirme.md](rag-degerlendirme.md) ile birlikte değerlendirilmelidir.
+- **topK = 5, eşik = 0.45:** `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` ile değişir. Gerçek modelle ölçülerek seçildi:
+  bkz. [rag-degerlendirme.md](rag-degerlendirme.md).
+- **Sorgu yönergesi:** `qwen3-embedding` sorgunun başında kısa bir görev yönergesi bekler
+  (`pos.assistant.query-instruction`); belgeler yönergesiz embed edilir. Örneğin "Izgara köftenin içinde ne var?"
+  sorusunda doğru parçanın skoru 0,38'den 0,59'a çıktı.
 - **İndeks:** `SimpleVectorStore` dosyası + manifest (embedding modeli, parça ayarları, depo özeti, belge başına
   SHA-256). Yalnız değişen belge yeniden embed edilir; model veya parça ayarı değişirse baştan kurulur. Dosya geçici
   dosyadan taşınarak yazılır; ayrı vektör veritabanı sunucusu gerekmez.

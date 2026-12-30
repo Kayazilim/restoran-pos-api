@@ -52,7 +52,8 @@ Testler `test` profiliyle H2 üzerinde çalışır; `dev` yalnız hiçbir profil
 | `OLLAMA_BASE_URL` | `http://ollama:11434` | Model sunucusu |
 | `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL` | `qwen3:1.7b`, `qwen3-embedding:0.6b` | Model adları |
 | `AI_REQUESTS_PER_MINUTE`, `AI_READ_TIMEOUT` | `10`, `60s` | Kota ve zaman aşımı |
-| `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` | `5`, `0.4` | Getirme ayarları |
+| `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` | `5`, `0.45` | Getirme ayarları |
+| `OLLAMA_KEEP_ALIVE` | `2h` | Modelin son kullanımdan sonra bellekte kalma süresi |
 | `RAG_INDEX_PATH` | `/app/data/rag-index.json` | Vektör indeksi |
 
 ## Sağlık uçları

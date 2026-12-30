@@ -77,6 +77,16 @@ docker compose --profile modeller run --rm ollama-modeller
 docker compose ps
 ```
 
+Model ilk kullanımda belleğe yüklenir; yavaş bilgisayarda bu 1-2 dakika sürebilir ve ilk yapay zekâ isteği 504
+dönebilir. Önceden ısıtmak için (iki kabukta aynı):
+
+```powershell
+docker compose exec ollama ollama run qwen3:1.7b "merhaba"
+```
+
+NVIDIA ekran kartı varsa isteğe bağlı hızlandırma:
+`docker compose -f docker-compose.yml -f docker/ollama/gpu.yml up -d`
+
 Sonra belgeleri indeksleyin (yönetici token'ı gerekir, bkz. [Token alma](#7-token-alma)):
 
 ```bash

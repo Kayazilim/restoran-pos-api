@@ -1,0 +1,5 @@
+# İSTEĞE BAĞLI: NVIDIA ekran kartı olan bilgisayarda modeli hızlandırır. Ana kurulum yalnız docker-compose.yml'dir.
+#   docker compose -f docker-compose.yml -f docker/ollama/gpu.yml up -d
+services:
+  ollama:
+    gpus: all

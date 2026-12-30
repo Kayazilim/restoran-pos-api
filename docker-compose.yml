@@ -100,7 +100,7 @@ services:
       AI_REQUESTS_PER_MINUTE: ${AI_REQUESTS_PER_MINUTE:-10}
       AI_READ_TIMEOUT: ${AI_READ_TIMEOUT:-60s}
       RAG_TOP_K: ${RAG_TOP_K:-5}
-      RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.4}
+      RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.45}
       RAG_INDEX_PATH: /app/data/rag-index.json
       POS_QR_BASE_URL: ${POS_QR_BASE_URL:-http://localhost:8080/qr}
       TZ: UTC
@@ -119,6 +119,9 @@ services:
     image: ollama/ollama:0.40.26
     restart: unless-stopped
     logging: *gunluk
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-2h}
+      OLLAMA_LOAD_TIMEOUT: 15m
     ports:
       - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
     volumes:

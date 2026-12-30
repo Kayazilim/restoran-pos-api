@@ -86,9 +86,14 @@ public class FakeAiModels {
         public EmbeddingResponse call(EmbeddingRequest request) {
             List<Embedding> embeddings = new ArrayList<>();
             for (int index = 0; index < request.getInstructions().size(); index++) {
-                embeddings.add(new Embedding(vector(request.getInstructions().get(index)), index));
+                embeddings.add(new Embedding(vector(withoutInstruction(request.getInstructions().get(index))), index));
             }
             return new EmbeddingResponse(embeddings);
+        }
+
+        /** Sorgunun başındaki görev yönergesi gerçek modele aittir; kelime benzerliğini etkilemesin. */
+        private static String withoutInstruction(String text) {
+            return text.startsWith("Instruct: ") ? text.substring(text.indexOf("\nQuery:") + 7) : text;
         }
 
         @Override

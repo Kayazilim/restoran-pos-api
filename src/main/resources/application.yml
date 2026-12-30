@@ -115,7 +115,9 @@ pos:
     read-timeout: ${AI_READ_TIMEOUT:60s}
   assistant:
     top-k: ${RAG_TOP_K:5}
-    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.4}
+    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.45}
+    # Embedding modeli değişirse yönerge de gözden geçirilmelidir (boş = yönergesiz).
+    query-instruction: Given a question about a restaurant, retrieve relevant passages that answer the question
     index-path: ${RAG_INDEX_PATH:data/rag-index.json}
     chunk-size: 500
     chunk-overlap: 80

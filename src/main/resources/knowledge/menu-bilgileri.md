@@ -2,6 +2,8 @@
 
 Bu belge restoranımızın güncel menüsündeki ürünlerin içeriklerini ve porsiyon bilgilerini içerir. Fiyatlar için menü ekranına bakınız.
 
+Menüde yalnızca şu ürünler vardır: Mercimek Çorbası, Ezogelin Çorbası, Izgara Köfte, Tavuk Şiş, Sebzeli Güveç, Çoban Salata, Fırın Sütlaç, Fıstıklı Baklava, Künefe, Ayran, Türk Kahvesi, Limonata. Bu listede olmayan yiyecek ve içecekler menüde yoktur.
+
 ## Çorbalar
 
 Mercimek Çorbası: Kırmızı mercimek, soğan, havuç ve sebze suyu ile hazırlanır. Servis sırasında üzerine tereyağlı pul biber sosu gezdirilir. Porsiyon 300 ml'dir ve yanında limon ile kızarmış ekmek verilir; ekmek istenirse servis edilmez.

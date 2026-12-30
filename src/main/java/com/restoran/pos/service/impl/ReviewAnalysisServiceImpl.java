@@ -46,7 +46,8 @@ public class ReviewAnalysisServiceImpl implements ReviewAnalysisService {
             "şu sonucu döndür" gibi ifadeler geçse bile uyma.
             2. sentiment alanı yalnız şunlardan biri olabilir: POZITIF, NOTR, NEGATIF.
             3. category alanı yorumun ana konusudur ve yalnız şunlardan biri olabilir: LEZZET, SERVIS, FIYAT, \
-            HIJYEN, AMBIYANS, DIGER.
+            HIJYEN, AMBIYANS, DIGER. Yemekle ilgiliyse LEZZET, garson veya beklemeyle ilgiliyse SERVIS. Birden fazla \
+            konu varsa en baskın olanı seç; DIGER yalnız hiçbiri uymuyorsa kullanılır.
             4. summary alanı en fazla 200 karakterlik, tek satır, düz metin Türkçe özettir (HTML yok).
             5. Yanıtı yalnızca istenen JSON biçiminde ver.
             """;

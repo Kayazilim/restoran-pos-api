@@ -217,22 +217,22 @@ class AssistantTest {
         // ${random.uuid} her okumada değiştiğinden indeks kendi geçici yoluyla yeniden kurulur.
         Path path = Files.createTempDirectory("rag").resolve("index.json");
         KnowledgeIndex first = new KnowledgeIndex(models, repository, chunker, new KnowledgeIndexState(),
-                transactionManager, path.toString(), "test-model");
+                transactionManager, path.toString(), "test-model", "");
         int chunks = first.synchronize().chunks();
         int before = embeddingModel.embeddedDocuments.get();
 
         KnowledgeIndex restarted = new KnowledgeIndex(models, repository, chunker, new KnowledgeIndexState(),
-                transactionManager, path.toString(), "test-model");
+                transactionManager, path.toString(), "test-model", "");
         assertThat(restarted.synchronize().reused()).isEqualTo(chunks);
         assertThat(embeddingModel.embeddedDocuments).hasValue(before);
 
         KnowledgeIndex otherModel = new KnowledgeIndex(models, repository, chunker, new KnowledgeIndexState(),
-                transactionManager, path.toString(), "baska-model");
+                transactionManager, path.toString(), "baska-model", "");
         assertThat(otherModel.synchronize().embedded()).isEqualTo(chunks);
 
         Files.writeString(path, "bozuk");
         KnowledgeIndex corrupted = new KnowledgeIndex(models, repository, chunker, new KnowledgeIndexState(),
-                transactionManager, path.toString(), "baska-model");
+                transactionManager, path.toString(), "baska-model", "");
         assertThat(corrupted.synchronize().embedded()).isEqualTo(chunks);
     }
 
