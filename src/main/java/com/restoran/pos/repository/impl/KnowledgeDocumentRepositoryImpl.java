@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,6 +69,21 @@ public class KnowledgeDocumentRepositoryImpl implements KnowledgeDocumentReposit
             query.setParameter("excludeId", excludeId);
         }
         return query.getSingleResult() > 0;
+    }
+
+    @Override
+    public boolean existsByCode(String code) {
+        return entityManager.createQuery("SELECT COUNT(d) FROM KnowledgeDocument d WHERE d.code = :code", Long.class)
+                .setParameter("code", code)
+                .getSingleResult() > 0;
+    }
+
+    @Override
+    public List<KnowledgeDocument> findByCodes(Collection<String> codes) {
+        return entityManager.createQuery("SELECT d FROM KnowledgeDocument d WHERE d.code IN :codes",
+                        KnowledgeDocument.class)
+                .setParameter("codes", codes)
+                .getResultList();
     }
 
     @Override

@@ -18,3 +18,6 @@ bin/
 # İşletim sistemi
 .DS_Store
 Thumbs.db
+
+# Kalıcı RAG vektör indeksi
+/data/

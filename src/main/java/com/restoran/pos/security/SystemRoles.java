@@ -46,7 +46,7 @@ public final class SystemRoles {
     public static final List<Definition> DEFINITIONS = List.of(
             new Definition(MUSTERI,
                     "Masadaki QR kod ile masaya özel kimlik alır; yalnızca kendi masası için sipariş verir ve hesabını görür",
-                    Set.of(MENU_READ, TABLE_READ, ORDER_READ, ORDER_WRITE, BILL_READ)),
+                    Set.of(MENU_READ, TABLE_READ, ORDER_READ, ORDER_WRITE, BILL_READ, ASSISTANT_USE)),
             new Definition(GARSON,
                     "Kendi masalarının siparişlerini açar, düzenler ve hesabını görür",
                     Set.of(MENU_READ, TABLE_READ, ORDER_READ, ORDER_WRITE, ORDER_DELETE, BILL_READ, ASSISTANT_USE)),

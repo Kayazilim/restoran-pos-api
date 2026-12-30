@@ -1,5 +1,6 @@
 package com.restoran.pos.dto.knowledge;
 
+import com.restoran.pos.entity.AccessLevel;
 import com.restoran.pos.entity.DocumentType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -14,6 +15,9 @@ public record KnowledgeDocumentUpdateRequest(
 
         @NotNull(message = "Belge türü zorunludur")
         DocumentType documentType,
+
+        @NotNull(message = "Erişim düzeyi zorunludur")
+        AccessLevel accessLevel,
 
         @NotBlank(message = "İçerik boş olamaz")
         @Size(max = 50000, message = "İçerik en fazla 50000 karakter olabilir")

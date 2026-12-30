@@ -4,28 +4,22 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
 
-@Schema(description = "Asistan cevabı. 'grounded' false ise belgelerde dayanak bulunamamıştır ve cevap uydurulmamıştır.")
+@Schema(description = "Asistan cevabı. 'answerable' false ise belgelerde dayanak bulunamamıştır ve cevap uydurulmamıştır.")
 public record AssistantAnswerResponse(
         String question,
+        @Schema(description = "Cevap erişilebilen belgelere dayanıyorsa true") boolean answerable,
         String answer,
-        @Schema(description = "Cevap yüklenen belgelere dayanıyorsa true") boolean grounded,
-        @Schema(description = "Cevabın dayandığı belge başlıkları") List<String> sources,
-        @Schema(description = "Cevabı üreten mod", example = "RAG_GEMINI") String mode,
-        String warning) {
+        List<AssistantSource> sources) {
 
-    public static final String WARNING =
-            "Bu cevap yalnızca yüklenen menü ve alerjen belgelerine dayanır. Ciddi alerjisi olan misafirler için "
-                    + "lütfen mutfak sorumlusuyla teyit edin.";
-
+    /** Her durumda aynı metin: erişilemeyen bir belgenin varlığı hakkında ipucu vermez. */
     public static final String NOT_FOUND_ANSWER =
-            "Bu soruya yüklenen menü ve alerjen belgelerinde bir dayanak bulamadım; tahmin yürütmüyorum. "
-                    + "Lütfen mutfak sorumlusuna danışın.";
+            "Bu soruya belgelerde bir dayanak bulamadım; tahmin yürütmüyorum. Lütfen bir yetkiliye danışın.";
 
-    public static AssistantAnswerResponse grounded(String question, String answer, List<String> sources, String mode) {
-        return new AssistantAnswerResponse(question, answer, true, sources, mode, WARNING);
+    public static AssistantAnswerResponse answered(String question, String answer, List<AssistantSource> sources) {
+        return new AssistantAnswerResponse(question, true, answer, sources);
     }
 
-    public static AssistantAnswerResponse notFound(String question, String mode) {
-        return new AssistantAnswerResponse(question, NOT_FOUND_ANSWER, false, List.of(), mode, WARNING);
+    public static AssistantAnswerResponse notFound(String question) {
+        return new AssistantAnswerResponse(question, false, NOT_FOUND_ANSWER, List.of());
     }
 }
