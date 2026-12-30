@@ -1,0 +1,33 @@
+# Üretim: DB ve issuer için varsayılan YOK; eksikse uygulama açılmaz.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
+kimlik:
+  jwt:
+    issuer: ${JWT_ISSUER}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    root: WARN
+    com.restoran.kimlik: INFO

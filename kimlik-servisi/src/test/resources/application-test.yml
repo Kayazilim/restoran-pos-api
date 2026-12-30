@@ -1,0 +1,18 @@
+# Testler Docker gerektirmeden MySQL uyumluluk kipindeki bellek içi H2 ile çalışır.
+spring:
+  datasource:
+    url: jdbc:h2:mem:restoran_kimlik_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+kimlik:
+  jwt:
+    private-key-path: target/test-keys/jwt-private.pem
+  seed-demo-data: true
+
+logging:
+  level:
+    com.restoran.kimlik: WARN

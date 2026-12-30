@@ -1,0 +1,15 @@
+target/
+!.mvn/wrapper/maven-wrapper.properties
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+bin/
+
+# Gizli bilgiler (imzalama anahtarı asla depoya girmez)
+keys/
+*.pem
+.env
+*.log
