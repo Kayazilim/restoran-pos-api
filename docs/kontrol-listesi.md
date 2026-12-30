@@ -92,8 +92,9 @@ canlı doğrulama sunum adımlarıyla yapılır.
 | Dosya | Durum / yer |
 |---|---|
 | Kaynak ve kurulum dosyaları | depo |
+| Şema ve başlangıç verileri | `docs/sema/*.sql`, `DataSeedServiceImpl`, `knowledge/`; kimlik servisinin tohum sınıfı |
 | ER diyagramı, izin tablosu | veri-modeli.md, izin-tablosu.md |
 | OpenAPI / Swagger, token adımları | iki serviste `/swagger-ui.html`, README §7 |
 | Postman koleksiyonu | `postman/` |
 | Çalıştırma rehberi, teknik kararlar | README.md, teknik-kararlar.md |
-| RAG belgeleri ve 12 soru sonucu | `knowledge/`, [rag-degerlendirme.md](rag-degerlendirme.md) (ayrıca eklenecek) |
+| RAG belgeleri ve 12 soru sonucu | `knowledge/`, [rag-degerlendirme.md](rag-degerlendirme.md) |

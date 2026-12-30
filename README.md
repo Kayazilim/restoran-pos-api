@@ -14,7 +14,8 @@ erişim düzeyli, kaynak gösteren belge asistanı (RAG).
 | [docs/isletim.md](docs/isletim.md) | Profiller, ortam değişkenleri, sağlık uçları, anahtar ve veri kalıcılığı |
 | [docs/gosterim.md](docs/gosterim.md) | Sunum adımları ve beklenen sonuçlar |
 | [docs/kontrol-listesi.md](docs/kontrol-listesi.md) | Gereklilik maddeleri → kod |
-| [docs/rag-degerlendirme.md](docs/rag-degerlendirme.md) | 12 soruluk RAG değerlendirmesi (ayrıca eklenecek) |
+| [docs/rag-degerlendirme.md](docs/rag-degerlendirme.md) | 12 soruluk RAG değerlendirmesi (gerçek yanıtlar) |
+| [docs/sema/](docs/sema/) | İki veritabanının SQL şeması (çalışan sistemden alındı) |
 
 ## 1. Mimari
 
