@@ -20,6 +20,10 @@ public class OrderRepositoryImpl implements OrderRepository {
 
     private static final String LOCK_TIMEOUT_HINT = "jakarta.persistence.lock.timeout";
 
+    /** Sipariş yanıtlarının okuduğu ilişkiler; tek koleksiyon (items) içerdiği için tek sorguda güvenlidir. */
+    private static final String SELECT_DETAILED = "SELECT o FROM CustomerOrder o JOIN FETCH o.table t "
+            + "JOIN FETCH o.bill b LEFT JOIN FETCH o.items i LEFT JOIN FETCH i.product";
+
     private final EntityManager entityManager;
     private final int lockTimeoutMs;
 
@@ -40,6 +44,14 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public Optional<CustomerOrder> findById(Long id) {
         return Optional.ofNullable(entityManager.find(CustomerOrder.class, id));
+    }
+
+    @Override
+    public Optional<CustomerOrder> findDetailedById(Long id) {
+        return entityManager.createQuery(SELECT_DETAILED + " WHERE o.id = :id ORDER BY i.id", CustomerOrder.class)
+                .setParameter("id", id)
+                .getResultList().stream()
+                .findFirst();
     }
 
     @Override
@@ -67,7 +79,7 @@ public class OrderRepositoryImpl implements OrderRepository {
 
     @Override
     public List<CustomerOrder> search(OrderSearchCriteria criteria) {
-        StringBuilder jpql = new StringBuilder("SELECT o FROM CustomerOrder o JOIN o.table t JOIN o.bill b WHERE 1 = 1");
+        StringBuilder jpql = new StringBuilder(SELECT_DETAILED).append(" WHERE 1 = 1");
         Map<String, Object> parameters = new LinkedHashMap<>();
 
         if (criteria.tableId() != null) {
@@ -86,7 +98,7 @@ public class OrderRepositoryImpl implements OrderRepository {
             jpql.append(" AND b.status = :billStatus");
             parameters.put("billStatus", BillStatus.OPEN);
         }
-        jpql.append(criteria.oldestFirst() ? " ORDER BY o.createdAt ASC, o.id ASC" : " ORDER BY o.createdAt DESC, o.id DESC");
+        jpql.append(criteria.oldestFirst() ? " ORDER BY o.createdAt ASC, o.id ASC, i.id" : " ORDER BY o.createdAt DESC, o.id DESC, i.id");
 
         TypedQuery<CustomerOrder> query = entityManager.createQuery(jpql.toString(), CustomerOrder.class);
         parameters.forEach(query::setParameter);

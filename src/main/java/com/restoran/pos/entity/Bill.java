@@ -14,10 +14,12 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.Hibernate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -92,6 +94,49 @@ public class Bill {
         this.closedAt = closedAt;
     }
 
+    /*
+     * İki yönlü ilişki yardımcıları. Henüz yüklenmemiş (LAZY) koleksiyon sırf bellekte güncellemek için
+     * yüklenmez: ilişkinin sahibi alt taraftaki bill alanıdır, koleksiyon sonradan yüklenirse güncel hali
+     * veritabanından gelir. Böylece kilit altındaki işlemlerde gereksiz sorgu çalışmaz.
+     */
+
+    public void addOrder(CustomerOrder order) {
+        order.setBill(this);
+        if (Hibernate.isInitialized(orders) && !orders.contains(order)) {
+            orders.add(order);
+        }
+    }
+
+    public void removeOrder(CustomerOrder order) {
+        if (Hibernate.isInitialized(orders)) {
+            orders.remove(order);
+        }
+        if (isThis(order.getBill())) {
+            order.setBill(null);
+        }
+    }
+
+    public void addPayment(Payment payment) {
+        payment.setBill(this);
+        if (Hibernate.isInitialized(payments) && !payments.contains(payment)) {
+            payments.add(payment);
+        }
+    }
+
+    public void removePayment(Payment payment) {
+        if (Hibernate.isInitialized(payments)) {
+            payments.remove(payment);
+        }
+        if (isThis(payment.getBill())) {
+            payment.setBill(null);
+        }
+    }
+
+    /** Karşı taraf bir Hibernate vekili (proxy) olabileceğinden kimlikle de karşılaştırılır. */
+    private boolean isThis(Bill other) {
+        return other == this || (other != null && id != null && id.equals(other.getId()));
+    }
+
     public Long getId() {
         return id;
     }
@@ -136,12 +181,14 @@ public class Bill {
         return closedByName;
     }
 
+    /** Salt okunur görünüm; değişiklik addOrder/removeOrder ile yapılır. */
     public List<CustomerOrder> getOrders() {
-        return orders;
+        return Collections.unmodifiableList(orders);
     }
 
+    /** Salt okunur görünüm; değişiklik addPayment/removePayment ile yapılır. */
     public List<Payment> getPayments() {
-        return payments;
+        return Collections.unmodifiableList(payments);
     }
 
     public Long getVersion() {

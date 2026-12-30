@@ -80,7 +80,8 @@ public class BillServiceImpl implements BillService {
     @Override
     @Transactional(readOnly = true)
     public BillResponse findById(Long id, CurrentUser user) {
-        Bill bill = getBill(id);
+        Bill bill = billRepository.findDetailedById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Adisyon", id));
         accessPolicy.checkBillAccess(user, bill);
         return BillResponse.from(bill);
     }
@@ -128,6 +129,7 @@ public class BillServiceImpl implements BillService {
 
         Payment payment = paymentRepository.save(new Payment(bill, request.amount(), request.method(),
                 user.sub(), user.username(), key, Instant.now(clock)));
+        bill.addPayment(payment);
         bill.setPaidAmount(bill.getPaidAmount().add(request.amount()));
         Bill updated = billRepository.update(bill);
         return new PaymentResult(PaymentReceiptResponse.of(payment, updated), false);

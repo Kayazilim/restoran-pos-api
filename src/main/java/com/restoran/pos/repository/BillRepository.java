@@ -13,6 +13,12 @@ public interface BillRepository {
 
     Optional<Bill> findById(Long id);
 
+    /**
+     * Yanıt üretmek için: adisyon; table, orders (ve siparişlerin items + product ilişkileri) ve payments ile
+     * sabit sayıda sorguda yüklenir.
+     */
+    Optional<Bill> findDetailedById(Long id);
+
     Optional<Bill> findByIdForUpdate(Long id);
 
     /** Masanın açık adisyonunu kilitleyerek okur (masa başına tek açık adisyon garantisi). */
@@ -20,6 +26,7 @@ public interface BillRepository {
 
     Optional<Long> findTableIdByBillId(Long billId);
 
+    /** Dönen adisyonların ilişkileri {@link #findDetailedById(Long)} ile aynı biçimde yüklüdür. */
     List<Bill> search(BillStatus status, Long tableId, String waiterSub);
 
     Bill update(Bill bill);

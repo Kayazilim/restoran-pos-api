@@ -24,6 +24,7 @@ import com.restoran.pos.notification.KitchenEventType;
 import com.restoran.pos.notification.KitchenOrderEvent;
 import com.restoran.pos.repository.BillRepository;
 import com.restoran.pos.repository.OrderRepository;
+import com.restoran.pos.repository.OrderReviewRepository;
 import com.restoran.pos.repository.OrderSearchCriteria;
 import com.restoran.pos.repository.ProductRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
@@ -68,6 +69,7 @@ public class OrderServiceImpl implements OrderService {
     private final RestaurantTableRepository tableRepository;
     private final BillRepository billRepository;
     private final AccessPolicy accessPolicy;
+    private final OrderReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final int maxQuantityPerItem;
@@ -77,6 +79,7 @@ public class OrderServiceImpl implements OrderService {
                             RestaurantTableRepository tableRepository,
                             BillRepository billRepository,
                             AccessPolicy accessPolicy,
+                            OrderReviewRepository reviewRepository,
                             ApplicationEventPublisher eventPublisher,
                             Clock clock,
                             @Value("${pos.order.max-quantity-per-item}") int maxQuantityPerItem) {
@@ -85,6 +88,7 @@ public class OrderServiceImpl implements OrderService {
         this.tableRepository = tableRepository;
         this.billRepository = billRepository;
         this.accessPolicy = accessPolicy;
+        this.reviewRepository = reviewRepository;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.maxQuantityPerItem = maxQuantityPerItem;
@@ -118,7 +122,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public OrderResponse findById(Long id, CurrentUser user) {
-        CustomerOrder order = orderRepository.findById(id).orElseThrow(() -> ResourceNotFoundException.of("Sipariş", id));
+        CustomerOrder order = orderRepository.findDetailedById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", id));
         accessPolicy.checkOrderAccess(user, order);
         return OrderResponse.from(order);
     }
@@ -166,6 +171,7 @@ public class OrderServiceImpl implements OrderService {
                 Texts.trimToNull(request.note()), key);
         addItems(order, request.items(), products);
         orderRepository.save(order);
+        bill.addOrder(order);
         adjustBillTotal(bill, order.getTotalAmount());
 
         // 6) Commit sonrası mutfak ekranlarına anlık bildirim (SSE).
@@ -207,6 +213,10 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public void delete(Long id, CurrentUser user) {
         CustomerOrder order = lockOrderForModification(id, user);
+        // Yorum yalnız hazır siparişe yazılabildiğinden normalde olmaz; yine de yabancı anahtar hatasına bırakılmaz.
+        if (reviewRepository.existsByOrderId(id)) {
+            throw new ConflictException("Yorum yazılmış sipariş silinemez.");
+        }
         // Silinen siparişin ürünleri stoğa iade edilir ve tutarı adisyondan düşülür.
         applyStockChange(quantitiesOf(order), Map.of());
         Bill bill = lockOpenBill(order.getBill().getId());
@@ -215,6 +225,7 @@ public class OrderServiceImpl implements OrderService {
         publish(KitchenEventType.ORDER_DELETED, order);
         // Sipariş satırı ve kalemleri (CascadeType.ALL) veritabanından silinir.
         orderRepository.delete(order);
+        bill.removeOrder(order);
         // Adisyonda başka sipariş ve ödeme kalmadıysa boş adisyon da silinir (ödeme tutarı en az 0,01 olduğundan
         // ödenen tutarın 0 olması hiç ödeme alınmadığı anlamına gelir).
         if (orderRepository.countByBillId(bill.getId()) == 0 && bill.getPaidAmount().signum() == 0) {

@@ -3,6 +3,7 @@ package com.restoran.pos.security;
 import com.restoran.pos.entity.Bill;
 import com.restoran.pos.entity.BillStatus;
 import com.restoran.pos.entity.CustomerOrder;
+import com.restoran.pos.entity.OrderReview;
 import com.restoran.pos.entity.RestaurantTable;
 import com.restoran.pos.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,15 @@ public class AccessPolicy {
             return order.getTable().getId().equals(user.tableId()) && order.getBill().getStatus() == BillStatus.OPEN;
         }
         return user.sub().equals(order.getOwnerSub()) || canAccessTable(user, order.getTable());
+    }
+
+    /**
+     * Yorum okuma: siparişe erişebilen personel; müşteri ise yalnız kendi yorumu ve açık adisyon kuralıyla
+     * (masa hesabı oturumlar arasında paylaşılır).
+     */
+    public boolean canAccessReview(CurrentUser user, OrderReview review) {
+        return canAccessOrder(user, review.getOrder())
+                && (!user.isTableBound() || user.sub().equals(review.getOwnerSub()));
     }
 
     public void checkTableAccess(CurrentUser user, RestaurantTable table) {

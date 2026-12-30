@@ -53,6 +53,10 @@ import static com.restoran.pos.security.Permissions.PRODUCT_DELETE;
 import static com.restoran.pos.security.Permissions.PRODUCT_READ;
 import static com.restoran.pos.security.Permissions.PRODUCT_WRITE;
 import static com.restoran.pos.security.Permissions.REPORT_READ;
+import static com.restoran.pos.security.Permissions.REVIEW_ANALYZE;
+import static com.restoran.pos.security.Permissions.REVIEW_DELETE;
+import static com.restoran.pos.security.Permissions.REVIEW_READ;
+import static com.restoran.pos.security.Permissions.REVIEW_WRITE;
 import static com.restoran.pos.security.Permissions.TABLE_DELETE;
 import static com.restoran.pos.security.Permissions.TABLE_READ;
 import static com.restoran.pos.security.Permissions.TABLE_WRITE;
@@ -133,6 +137,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/tables/**").hasAuthority(TABLE_WRITE)
                         .requestMatchers(HttpMethod.PATCH, "/api/tables/**").hasAuthority(TABLE_WRITE)
                         .requestMatchers(HttpMethod.DELETE, "/api/tables/**").hasAuthority(TABLE_DELETE)
+
+                        // Sipariş yorumları (genel sipariş kurallarından ÖNCE gelmeli)
+                        .requestMatchers(HttpMethod.GET, "/api/orders/*/review", "/api/reviews/**")
+                        .hasAuthority(REVIEW_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/orders/*/review").hasAuthority(REVIEW_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/orders/*/review").hasAuthority(REVIEW_WRITE)
+                        .requestMatchers(HttpMethod.PATCH, "/api/orders/*/review").hasAuthority(REVIEW_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/orders/*/review").hasAuthority(REVIEW_DELETE)
+                        .requestMatchers(HttpMethod.POST, "/api/reviews/*/analysis").hasAuthority(REVIEW_ANALYZE)
 
                         // Siparişler
                         .requestMatchers(HttpMethod.GET, "/api/orders/**").hasAuthority(ORDER_READ)

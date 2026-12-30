@@ -61,7 +61,7 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public KitchenOrderResponse findById(Long id) {
-        return KitchenOrderResponse.from(orderRepository.findById(id)
+        return KitchenOrderResponse.from(orderRepository.findDetailedById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", id)));
     }
 
