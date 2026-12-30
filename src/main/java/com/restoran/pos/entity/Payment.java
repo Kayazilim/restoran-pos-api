@@ -65,6 +65,11 @@ public class Payment {
         this.createdAt = createdAt;
     }
 
+    /** Yalnız {@link Bill}'in yardımcı metotları kullanır. */
+    void setBill(Bill bill) {
+        this.bill = bill;
+    }
+
     public Long getId() {
         return id;
     }

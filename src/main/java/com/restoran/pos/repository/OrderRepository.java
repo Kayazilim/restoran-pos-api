@@ -11,6 +11,11 @@ public interface OrderRepository {
 
     Optional<CustomerOrder> findById(Long id);
 
+    /**
+     * Yanıt üretmek için: sipariş; table, bill, items ve items.product ile tek sorguda (JOIN FETCH) yüklenir.
+     */
+    Optional<CustomerOrder> findDetailedById(Long id);
+
     Optional<CustomerOrder> findByIdForUpdate(Long id);
 
     Optional<CustomerOrder> findByIdempotencyKey(String idempotencyKey);
@@ -18,6 +23,7 @@ public interface OrderRepository {
     /** Siparişi yüklemeden yalnızca masa kimliğini döndürür (kilit sırasını korumak için). */
     Optional<Long> findTableIdByOrderId(Long orderId);
 
+    /** Siparişler table, bill, items ve items.product ile tek sorguda (JOIN FETCH) yüklenir. */
     List<CustomerOrder> search(OrderSearchCriteria criteria);
 
     CustomerOrder update(CustomerOrder order);

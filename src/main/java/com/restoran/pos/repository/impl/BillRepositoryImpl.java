@@ -2,6 +2,7 @@ package com.restoran.pos.repository.impl;
 
 import com.restoran.pos.entity.Bill;
 import com.restoran.pos.entity.BillStatus;
+import com.restoran.pos.entity.CustomerOrder;
 import com.restoran.pos.repository.BillRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -42,6 +43,36 @@ public class BillRepositoryImpl implements BillRepository {
     }
 
     @Override
+    public Optional<Bill> findDetailedById(Long id) {
+        List<Bill> bills = entityManager.createQuery(
+                        "SELECT b FROM Bill b JOIN FETCH b.table LEFT JOIN FETCH b.orders o WHERE b.id = :id "
+                                + "ORDER BY o.id", Bill.class)
+                .setParameter("id", id)
+                .getResultList();
+        fetchOrderItemsAndPayments(bills);
+        return bills.stream().findFirst();
+    }
+
+    /**
+     * İki List (orders, payments ve items) aynı sorguda çekilemez (MultipleBagFetchException, ayrıca satır
+     * çarpımı). Bu yüzden adisyonlar siparişleriyle ilk sorguda yüklendikten sonra kalemler+ürünler ve ödemeler
+     * birer ek sorguyla, adisyon sayısından bağımsız olarak doldurulur.
+     */
+    private void fetchOrderItemsAndPayments(List<Bill> bills) {
+        if (bills.isEmpty()) {
+            return;
+        }
+        entityManager.createQuery("SELECT o FROM CustomerOrder o JOIN FETCH o.table LEFT JOIN FETCH o.items i "
+                        + "LEFT JOIN FETCH i.product WHERE o.bill IN :bills ORDER BY o.id, i.id", CustomerOrder.class)
+                .setParameter("bills", bills)
+                .getResultList();
+        entityManager.createQuery("SELECT b FROM Bill b LEFT JOIN FETCH b.payments p WHERE b IN :bills "
+                        + "ORDER BY p.id", Bill.class)
+                .setParameter("bills", bills)
+                .getResultList();
+    }
+
+    @Override
     public Optional<Bill> findByIdForUpdate(Long id) {
         return Optional.ofNullable(entityManager.find(Bill.class, id,
                 LockModeType.PESSIMISTIC_WRITE, Map.of(LOCK_TIMEOUT_HINT, lockTimeoutMs)));
@@ -69,7 +100,8 @@ public class BillRepositoryImpl implements BillRepository {
 
     @Override
     public List<Bill> search(BillStatus status, Long tableId, String waiterSub) {
-        StringBuilder jpql = new StringBuilder("SELECT b FROM Bill b JOIN b.table t WHERE 1 = 1");
+        StringBuilder jpql = new StringBuilder(
+                "SELECT b FROM Bill b JOIN FETCH b.table t LEFT JOIN FETCH b.orders o WHERE 1 = 1");
         Map<String, Object> parameters = new LinkedHashMap<>();
         if (status != null) {
             jpql.append(" AND b.status = :status");
@@ -83,11 +115,13 @@ public class BillRepositoryImpl implements BillRepository {
             jpql.append(" AND t.waiterSub = :waiterSub");
             parameters.put("waiterSub", waiterSub);
         }
-        jpql.append(" ORDER BY b.openedAt DESC, b.id DESC");
+        jpql.append(" ORDER BY b.openedAt DESC, b.id DESC, o.id");
 
         TypedQuery<Bill> query = entityManager.createQuery(jpql.toString(), Bill.class);
         parameters.forEach(query::setParameter);
-        return query.getResultList();
+        List<Bill> bills = query.getResultList();
+        fetchOrderItemsAndPayments(bills);
+        return bills;
     }
 
     @Override

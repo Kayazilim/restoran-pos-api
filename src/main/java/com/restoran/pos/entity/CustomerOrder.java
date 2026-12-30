@@ -21,6 +21,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -118,8 +119,21 @@ public class CustomerOrder {
         items.add(item);
     }
 
+    /** Kalemi iki taraftan da koparır; orphanRemoval kalemi veritabanından siler. */
+    public void removeItem(OrderItem item) {
+        if (items.remove(item)) {
+            item.setOrder(null);
+        }
+    }
+
     public void clearItems() {
+        items.forEach(item -> item.setOrder(null));
         items.clear();
+    }
+
+    /** Yalnız {@link Bill}'in yardımcı metotları kullanır. */
+    void setBill(Bill bill) {
+        this.bill = bill;
     }
 
     public void recalculateTotal() {
@@ -176,8 +190,9 @@ public class CustomerOrder {
         return totalAmount;
     }
 
+    /** Salt okunur görünüm; değişiklik addItem/removeItem/clearItems ile yapılır. */
     public List<OrderItem> getItems() {
-        return items;
+        return Collections.unmodifiableList(items);
     }
 
     public Long getVersion() {
