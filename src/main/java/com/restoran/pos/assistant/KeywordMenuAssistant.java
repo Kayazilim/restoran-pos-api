@@ -1,8 +1,11 @@
 package com.restoran.pos.assistant;
 
 import com.restoran.pos.dto.assistant.AssistantAnswerResponse;
+import com.restoran.pos.dto.assistant.AssistantSource;
+import com.restoran.pos.entity.AccessLevel;
 import com.restoran.pos.entity.KnowledgeDocument;
 import com.restoran.pos.repository.KnowledgeDocumentRepository;
+import com.restoran.pos.security.CurrentUser;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,60 +16,61 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Yapay zeka kullanmayan güvenli mod: soru kelimeleriyle en iyi eşleşen belge bölümlerini değiştirmeden
- * (birebir alıntı) döndürür. Gemini anahtarı tanımlı değilse veya Gemini'ye ulaşılamazsa devreye girer;
- * içerik üretmediği için yanlış alerjen bilgisi uydurması mümkün değildir.
+ * Model kullanmayan belge araması: soru kelimeleriyle en iyi eşleşen belge parçalarını değiştirmeden döndürür.
  */
 @Component(KeywordMenuAssistant.BEAN_NAME)
 public class KeywordMenuAssistant implements MenuAssistant {
 
     public static final String BEAN_NAME = "keywordMenuAssistant";
-    public static final String MODE = "KEYWORD_SEARCH";
     private static final int MAX_PASSAGES = 3;
 
     private final KnowledgeDocumentRepository documentRepository;
+    private final KnowledgeChunker chunker;
 
-    public KeywordMenuAssistant(KnowledgeDocumentRepository documentRepository) {
+    public KeywordMenuAssistant(KnowledgeDocumentRepository documentRepository, KnowledgeChunker chunker) {
         this.documentRepository = documentRepository;
+        this.chunker = chunker;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public AssistantAnswerResponse answer(String question) {
+    public AssistantAnswerResponse answer(String question, CurrentUser user, Set<AccessLevel> allowedLevels) {
         Set<String> stems = TurkishText.keywordStems(question);
-        if (stems.isEmpty()) {
-            return AssistantAnswerResponse.notFound(question, MODE);
-        }
-
         List<ScoredPassage> scored = new ArrayList<>();
         for (KnowledgeDocument document : documentRepository.findAll()) {
-            for (String passage : KnowledgeChunker.blocks(document.getContent())) {
-                String folded = TurkishText.fold(passage);
+            if (stems.isEmpty() || !allowedLevels.contains(document.getAccessLevel())) {
+                continue;
+            }
+            List<String> passages = chunker.chunks(document.getContent());
+            for (int index = 0; index < passages.size(); index++) {
+                String folded = TurkishText.fold(passages.get(index));
                 long score = stems.stream().filter(folded::contains).count();
                 if (score > 0) {
-                    scored.add(new ScoredPassage(document.getTitle(), passage, score));
+                    AssistantSource source = new AssistantSource(document.getCode(),
+                            KnowledgeIndex.chunkId(document.getCode(), index), document.getTitle());
+                    scored.add(new ScoredPassage(source, passages.get(index), score));
                 }
             }
         }
         if (scored.isEmpty()) {
-            return AssistantAnswerResponse.notFound(question, MODE);
+            return AssistantAnswerResponse.notFound(question);
         }
 
         // Yalnızca en yüksek skora sahip bölümler alınır; zayıf eşleşmeler cevaba karışmaz.
         long bestScore = scored.stream().mapToLong(ScoredPassage::score).max().orElse(0);
         List<ScoredPassage> best = scored.stream()
                 .filter(passage -> passage.score() == bestScore)
-                .sorted(Comparator.comparing(ScoredPassage::title))
+                .sorted(Comparator.comparing((ScoredPassage passage) -> passage.source().chunkId()))
                 .limit(MAX_PASSAGES)
                 .toList();
 
-        String answer = "Yüklenen belgelerde bulunan ilgili bölümler (yapay zeka kullanılmadan, birebir alıntı):\n\n"
-                + best.stream().map(passage -> "[" + passage.title() + "] " + passage.text())
+        String answer = best.stream()
+                .map(passage -> "[" + passage.source().title() + "] " + passage.text())
                 .collect(Collectors.joining("\n\n"));
-        List<String> sources = best.stream().map(ScoredPassage::title).distinct().toList();
-        return AssistantAnswerResponse.grounded(question, answer, sources, MODE);
+        return AssistantAnswerResponse.answered(question, answer,
+                best.stream().map(ScoredPassage::source).toList());
     }
 
-    private record ScoredPassage(String title, String text, long score) {
+    private record ScoredPassage(AssistantSource source, String text, long score) {
     }
 }

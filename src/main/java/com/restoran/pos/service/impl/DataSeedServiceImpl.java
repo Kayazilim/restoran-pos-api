@@ -1,5 +1,6 @@
 package com.restoran.pos.service.impl;
 
+import com.restoran.pos.entity.AccessLevel;
 import com.restoran.pos.entity.DocumentType;
 import com.restoran.pos.entity.KnowledgeDocument;
 import com.restoran.pos.entity.Permission;
@@ -79,9 +80,10 @@ public class DataSeedServiceImpl implements DataSeedService {
             seedProducts();
             log.info("Örnek menü ürünleri yüklendi.");
         }
-        if (documentRepository.count() == 0) {
+        // Kodu olmayan belgeler eski sürümden kalmadır; bunlara kod verilir ve eksik örnek belgeler eklenir.
+        if (documentRepository.findAll().stream().allMatch(document -> document.getCode() == null)) {
             seedKnowledgeDocuments();
-            log.info("Asistan için menü ve alerjen belgeleri yüklendi.");
+            log.info("Asistan belgeleri yüklendi.");
         }
     }
 
@@ -171,10 +173,32 @@ public class DataSeedServiceImpl implements DataSeedService {
     }
 
     private void seedKnowledgeDocuments() {
-        documentRepository.save(new KnowledgeDocument("Menü Bilgileri", DocumentType.MENU,
-                readClasspathText("knowledge/menu-bilgileri.md")));
-        documentRepository.save(new KnowledgeDocument("Alerjen Bilgileri", DocumentType.ALLERGEN,
-                readClasspathText("knowledge/alerjen-bilgileri.md")));
+        seedDocument("K-01", "Menü Bilgileri", DocumentType.MENU, AccessLevel.GENEL, "menu-bilgileri");
+        seedDocument("K-02", "Alerjen Bilgileri", DocumentType.ALLERGEN, AccessLevel.GENEL, "alerjen-bilgileri");
+        seedDocument("K-03", "Rezervasyon, İade ve Kampanya Koşulları", DocumentType.POLICY, AccessLevel.GENEL,
+                "musteri-kosullari");
+        seedDocument("K-04", "Müşteri Yorumları Derlemesi", DocumentType.POLICY, AccessLevel.GENEL,
+                "musteri-yorumlari");
+        seedDocument("K-05", "Servis ve Mutfak Hijyen Prosedürü", DocumentType.PROCEDURE, AccessLevel.PERSONEL,
+                "hijyen-proseduru");
+        seedDocument("K-06", "Kasa ve Personel İndirim Yetkisi", DocumentType.PROCEDURE, AccessLevel.PERSONEL,
+                "kasa-indirim-yetkisi");
+        seedDocument("K-07", "Tedarik ve Fiyatlandırma Politikası", DocumentType.POLICY, AccessLevel.YONETIM,
+                "tedarik-fiyatlandirma");
+        seedDocument("K-08", "Ücret ve Disiplin Kuralları", DocumentType.POLICY, AccessLevel.YONETIM,
+                "ucret-disiplin");
+    }
+
+    private void seedDocument(String code, String title, DocumentType type, AccessLevel level, String file) {
+        documentRepository.findAll().stream()
+                .filter(document -> document.getTitle().equals(title))
+                .findFirst()
+                .ifPresentOrElse(document -> {
+                    document.setCode(code);
+                    document.setAccessLevel(level);
+                    documentRepository.update(document);
+                }, () -> documentRepository.save(new KnowledgeDocument(
+                        code, title, type, level, readClasspathText("knowledge/" + file + ".md"))));
     }
 
     private static String readClasspathText(String path) {

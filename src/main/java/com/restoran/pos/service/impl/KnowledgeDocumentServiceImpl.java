@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Asistanın tek bilgi kaynağı olan menü/alerjen belgeleri. Her değişiklikten sonra vektör indeksi yenilenir.
+ * Asistanın tek bilgi kaynağı olan restoran belgeleri. Her değişiklikten sonra vektör indeksi yenilenir.
  */
 @Service
 public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
@@ -51,8 +51,12 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public KnowledgeDocumentResponse create(KnowledgeDocumentCreateRequest request) {
         String title = request.title().trim();
         ensureTitleIsUnique(title, null);
-        KnowledgeDocument document = documentRepository.save(
-                new KnowledgeDocument(title, request.documentType(), request.content().strip()));
+        String code = request.code() != null ? request.code() : nextCode();
+        if (documentRepository.existsByCode(code)) {
+            throw new ConflictException("Bu kodda bir belge zaten var: " + code);
+        }
+        KnowledgeDocument document = documentRepository.save(new KnowledgeDocument(
+                code, title, request.documentType(), request.accessLevel(), request.content().strip()));
         eventPublisher.publishEvent(new KnowledgeBaseChangedEvent(document.getId()));
         return KnowledgeDocumentResponse.from(document);
     }
@@ -65,6 +69,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         ensureTitleIsUnique(title, id);
         document.setTitle(title);
         document.setDocumentType(request.documentType());
+        document.setAccessLevel(request.accessLevel());
         document.setContent(request.content().strip());
         KnowledgeDocument updated = documentRepository.update(document);
         eventPublisher.publishEvent(new KnowledgeBaseChangedEvent(id));
@@ -84,6 +89,9 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         if (request.documentType() != null) {
             document.setDocumentType(request.documentType());
         }
+        if (request.accessLevel() != null) {
+            document.setAccessLevel(request.accessLevel());
+        }
         if (request.content() != null) {
             document.setContent(request.content().strip());
         }
@@ -97,6 +105,16 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public void delete(Long id) {
         documentRepository.delete(getDocument(id));
         eventPublisher.publishEvent(new KnowledgeBaseChangedEvent(id));
+    }
+
+    private String nextCode() {
+        int highest = documentRepository.findAll().stream()
+                .map(KnowledgeDocument::getCode)
+                .filter(code -> code != null && code.matches("K-[0-9]{1,4}"))
+                .mapToInt(code -> Integer.parseInt(code.substring(2)))
+                .max()
+                .orElse(0);
+        return "K-%02d".formatted(highest + 1);
     }
 
     private void ensureTitleIsUnique(String title, Long excludeId) {

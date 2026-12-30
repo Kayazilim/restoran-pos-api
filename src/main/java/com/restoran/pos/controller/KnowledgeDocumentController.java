@@ -33,7 +33,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/knowledge-documents")
-@Tag(name = "Asistan Belgeleri", description = "Asistanın tek bilgi kaynağı olan menü ve alerjen belgeleri (yalnızca YÖNETİCİ)")
+@Tag(name = "Asistan Belgeleri", description = "Asistanın tek bilgi kaynağı olan restoran belgeleri (yalnızca YÖNETİCİ)")
 public class KnowledgeDocumentController {
 
     private final KnowledgeDocumentService documentService;

@@ -6,7 +6,9 @@ package com.restoran.pos.entity;
 public enum DocumentType {
 
     MENU("Menü belgesi"),
-    ALLERGEN("Alerjen belgesi");
+    ALLERGEN("Alerjen belgesi"),
+    POLICY("Politika belgesi"),
+    PROCEDURE("Prosedür belgesi");
 
     private final String label;
 

@@ -19,28 +19,20 @@ spring:
           time_zone: UTC
   ai:
     model:
-      chat: google-genai
-      embedding:
-        text: google-genai
+      chat: ollama
+      embedding: ollama
     retry:
-      max-attempts: 2
-      backoff:
-        initial-interval: 1s
-        multiplier: 2
-        max-interval: 5s
-    google:
-      genai:
-        # Anahtar yoksa "tanimlanmadi" değeri kullanılır; uygulama yine açılır ve asistan güvenli moda geçer.
-        api-key: ${GEMINI_API_KEY:tanimlanmadi}
-        chat:
-          # Takma ad: Google her zaman güncel "flash-lite" modele yönlendirir. Sabit sürüm adları
-          # (ör. gemini-2.5-flash) zamanla yeni kullanıcılara kapatıldığı için varsayılan olarak kullanılmaz.
-          model: ${GEMINI_CHAT_MODEL:gemini-flash-lite-latest}
-          temperature: 0.0
-        embedding:
-          api-key: ${GEMINI_API_KEY:tanimlanmadi}
-          text:
-            model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+      # Spring AI 2.0 bu değeri "yeniden deneme sayısı" olarak kullanır: 0 = tek deneme, süre katlanmaz.
+      max-attempts: 0
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${AI_CHAT_MODEL:qwen3:1.7b}
+      embedding:
+        model: ${AI_EMBEDDING_MODEL:qwen3-embedding:0.6b}
+      init:
+        # Model indirme elle yapılır (ollama pull); açılışta Ollama'ya bağlanılmaz.
+        pull-model-strategy: never
 
 server:
   port: ${SERVER_PORT:8080}
@@ -88,11 +80,22 @@ pos:
     base-url: ${POS_QR_BASE_URL:http://localhost:8080/qr}
   report:
     zone-id: Europe/Istanbul
+  ai:
+    requests-per-minute: ${AI_REQUESTS_PER_MINUTE:10}
+    max-input-chars: 8000
+    num-predict: 512
+    num-ctx: 4096
+    connect-timeout: 3s
+    read-timeout: ${AI_READ_TIMEOUT:60s}
   assistant:
-    gemini-api-key: ${GEMINI_API_KEY:tanimlanmadi}
-    top-k: 4
-    similarity-threshold: 0.55
+    top-k: ${RAG_TOP_K:5}
+    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.4}
+    index-path: ${RAG_INDEX_PATH:data/rag-index.json}
+    chunk-size: 500
+    chunk-overlap: 80
 
 logging:
   level:
     com.restoran.pos: INFO
+    # Ayrıştırma hatasında model yanıtının tamamını yazdığı için kapalı.
+    org.springframework.ai.converter.BeanOutputConverter: "OFF"
