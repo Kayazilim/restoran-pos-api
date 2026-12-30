@@ -4,9 +4,9 @@ Bu belge, menüdeki her ürünün içerdiği alerjenleri listeler. Listede yer a
 
 ## Çorbalar
 
-Mercimek Çorbası alerjenleri: süt (tereyağlı sos), kereviz (sebze suyu). Gluten içermez; yanında verilen kızarmış ekmek gluten içerir, glutensiz isteyen misafire ekmek servis edilmez.
+Mercimek Çorbası alerjenleri: süt (tereyağlı sos), kereviz (sebze suyu). Mercimek Çorbası gluten içermez; ancak yanında verilen kızarmış ekmek gluten içerir, glutensiz isteyen misafire ekmek servis edilmez.
 
-Ezogelin Çorbası alerjenleri: gluten (bulgur), süt (tereyağı).
+Ezogelin Çorbası alerjenleri: gluten (bulgur), süt (tereyağı). Ezogelin Çorbası gluten içerir.
 
 ## Ana yemekler ve salata
 

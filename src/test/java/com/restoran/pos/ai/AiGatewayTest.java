@@ -1,6 +1,7 @@
 package com.restoran.pos.ai;
 
 import com.restoran.pos.security.CurrentUser;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,6 +85,20 @@ class AiGatewayTest {
                 .contains("\"model\":\"qwen3:1.7b\"", "\"think\":false", "\"format\":{", "\"num_predict\":64",
                         "\"num_ctx\":2048", "\"temperature\":0.0", "\"role\":\"system\"", "Sistem {süslü}",
                         "<v>a {b} c</v>");
+    }
+
+    /** Küçük modelde sonuç, şemadaki alan sırasına bağlıdır (RagMenuAssistant: önce karar, sonra yanıt). */
+    @Test
+    void schemaKeepsDeclaredFieldOrder() {
+        content = "{\\\"zeta\\\":true,\\\"alfa\\\":\\\"x\\\"}";
+        gateway(url(), 10).acquire(USER).generate("S", "{veri}", Map.of("veri", "a"), Ordered.class);
+
+        String schema = requests.getLast().substring(requests.getLast().indexOf("\"properties\""));
+        assertThat(schema.indexOf("\"zeta\"")).isLessThan(schema.indexOf("\"alfa\""));
+    }
+
+    @JsonPropertyOrder({"zeta", "alfa"})
+    record Ordered(Boolean zeta, String alfa) {
     }
 
     @Test

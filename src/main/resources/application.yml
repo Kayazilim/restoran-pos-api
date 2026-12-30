@@ -114,7 +114,7 @@ pos:
     connect-timeout: 3s
     read-timeout: ${AI_READ_TIMEOUT:60s}
   assistant:
-    top-k: ${RAG_TOP_K:5}
+    top-k: ${RAG_TOP_K:3}
     similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.45}
     # Embedding modeli değişirse yönerge de gözden geçirilmelidir (boş = yönergesiz).
     query-instruction: Given a question about a restaurant, retrieve relevant passages that answer the question

@@ -43,9 +43,9 @@ Ana API bu çağrılarda isteği yapan yöneticinin token'ını iletir; ayrı bi
 - **Ek işlev:** yorum analizi (duygu, konu, 200 karakterlik özet). Çıktı `record`'a çevrilir, izinli değerler ve düz
   metin kuralı uygulamada doğrulanır; geçersizse 502 ve veri değişmez. E-posta ve uzun rakam dizileri maskelenir;
   model çağrısı transaction dışındadır; yorum bu arada değiştiyse sonuç yazılmaz (409).
-- **Parça boyutu 500 / örtüşme 80 karakter:** bir konu (birkaç kural veya ürün) tek parçada kalır; 5 parça 4096
+- **Parça boyutu 500 / örtüşme 80 karakter:** bir konu (birkaç kural veya ürün) tek parçada kalır; 3 parça 4096
   belirteçlik pencereye sığar; 80 karakter yaklaşık bir cümledir. Parçalar başlık sınırını aşmaz (`KnowledgeChunker`).
-- **topK = 5, eşik = 0.45:** `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` ile değişir. Gerçek modelle ölçülerek seçildi:
+- **topK = 3, eşik = 0.45:** `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` ile değişir. Gerçek modelle ölçülerek seçildi:
   bkz. [rag-degerlendirme.md](rag-degerlendirme.md).
 - **Sorgu yönergesi:** `qwen3-embedding` sorgunun başında kısa bir görev yönergesi bekler
   (`pos.assistant.query-instruction`); belgeler yönergesiz embed edilir. Örneğin "Izgara köftenin içinde ne var?"

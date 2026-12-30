@@ -99,7 +99,7 @@ services:
       AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
       AI_REQUESTS_PER_MINUTE: ${AI_REQUESTS_PER_MINUTE:-10}
       AI_READ_TIMEOUT: ${AI_READ_TIMEOUT:-60s}
-      RAG_TOP_K: ${RAG_TOP_K:-5}
+      RAG_TOP_K: ${RAG_TOP_K:-3}
       RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.45}
       RAG_INDEX_PATH: /app/data/rag-index.json
       POS_QR_BASE_URL: ${POS_QR_BASE_URL:-http://localhost:8080/qr}
