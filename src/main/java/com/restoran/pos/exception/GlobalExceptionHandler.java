@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,6 +24,7 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.util.ClassUtils;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -37,10 +39,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -56,7 +58,6 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String BASIC_CHALLENGE = "Basic realm=\"restoran-pos\", charset=\"UTF-8\"";
-    private static final int MAX_DETAIL_LENGTH = 200;
 
     private final Clock clock;
 
@@ -69,53 +70,65 @@ public class GlobalExceptionHandler {
         return build(ex.getStatus(), ex.getMessage(), ex.getDetails(), request);
     }
 
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ApiError> handleFieldValidation(FieldValidationException ex, HttpServletRequest request) {
+        return buildFieldErrors(ex.getMessage(), ex.getFieldErrors(), List.of(), request);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        List<String> details = new ArrayList<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(error -> details.add(error.getField() + ": " + error.getDefaultMessage()));
-        ex.getBindingResult().getGlobalErrors()
-                .forEach(error -> details.add(error.getObjectName() + ": " + error.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, "İstek doğrulanamadı; lütfen alanları kontrol edin.", details, request);
+        List<ApiFieldError> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new ApiFieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        List<String> details = ex.getBindingResult().getGlobalErrors().stream()
+                .map(MessageSourceResolvable::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .toList();
+        return buildFieldErrors("İstek doğrulanamadı; lütfen alanları kontrol edin.", fieldErrors, details, request);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ApiError> handleMethodValidation(HandlerMethodValidationException ex,
                                                            HttpServletRequest request) {
-        List<String> details = ex.getAllErrors().stream()
-                .map(MessageSourceResolvable::getDefaultMessage)
-                .filter(Objects::nonNull)
+        List<ApiFieldError> fieldErrors = ex.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream().map(error -> new ApiFieldError(
+                        error instanceof FieldError fieldError
+                                ? fieldError.getField() : result.getMethodParameter().getParameterName(),
+                        error.getDefaultMessage())))
                 .toList();
-        return build(HttpStatus.BAD_REQUEST, "İstek parametreleri doğrulanamadı.", details, request);
+        return buildFieldErrors("İstek parametreleri doğrulanamadı.", fieldErrors, List.of(), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex,
                                                               HttpServletRequest request) {
-        List<String> details = ex.getConstraintViolations().stream()
-                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+        List<ApiFieldError> fieldErrors = ex.getConstraintViolations().stream()
+                .map(violation -> new ApiFieldError(violation.getPropertyPath().toString(), violation.getMessage()))
                 .toList();
-        return build(HttpStatus.BAD_REQUEST, "İstek doğrulanamadı.", details, request);
+        return buildFieldErrors("İstek doğrulanamadı.", fieldErrors, List.of(), request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleUnreadableBody(HttpMessageNotReadableException ex,
                                                          HttpServletRequest request) {
-        InvalidFormatException invalidValue = findCause(ex, InvalidFormatException.class);
-        if (invalidValue != null) {
-            return build(HttpStatus.BAD_REQUEST, invalidValueMessage(invalidValue), List.of(), request);
+        // Ayrıştırıcının ham mesajı iç sınıf adları içerdiği için istemciye aktarılmaz.
+        MismatchedInputException mismatch = findCause(ex, MismatchedInputException.class);
+        if (mismatch instanceof InvalidFormatException invalidValue) {
+            String message = invalidValueMessage(invalidValue);
+            return buildFieldErrors(message, List.of(new ApiFieldError(fieldPath(invalidValue), message)),
+                    List.of(), request);
         }
-        String cause = NestedExceptionUtils.getMostSpecificCause(ex).getMessage();
-        List<String> details = cause == null ? List.of() : List.of(shorten(cause));
-        return build(HttpStatus.BAD_REQUEST,
-                "İstek gövdesi okunamadı: JSON biçimi veya alan değerlerinden biri geçersiz.", details, request);
+        List<ApiFieldError> fieldErrors = mismatch == null || mismatch.getPath().isEmpty() ? List.of()
+                : List.of(new ApiFieldError(fieldPath(mismatch), "Değerin türü geçersiz"));
+        return buildFieldErrors("İstek gövdesi okunamadı: JSON biçimi veya alan değerlerinden biri geçersiz.",
+                fieldErrors, List.of(), request);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
                                                        HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST,
-                "'" + ex.getName() + "' parametresi için geçersiz değer: '" + ex.getValue() + "'", List.of(), request);
+        String message = "'" + ex.getName() + "' parametresi için geçersiz değer: '" + ex.getValue() + "'";
+        return buildFieldErrors(message, List.of(new ApiFieldError(ex.getName(), message)), List.of(), request);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
@@ -220,10 +233,20 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, List<String> details,
                                            HttpServletRequest request, HttpHeaders headers) {
+        return build(status, message, List.of(), details, request, headers);
+    }
+
+    private ResponseEntity<ApiError> buildFieldErrors(String message, List<ApiFieldError> fieldErrors,
+                                                      List<String> details, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, message, fieldErrors, details, request, new HttpHeaders());
+    }
+
+    private ResponseEntity<ApiError> build(HttpStatus status, String message, List<ApiFieldError> fieldErrors,
+                                           List<String> details, HttpServletRequest request, HttpHeaders headers) {
         // İçerik tipi sabitlenir; SSE gibi farklı Accept başlığı taşıyan isteklerde de hata JSON döner.
         headers.setContentType(MediaType.APPLICATION_JSON);
         ApiError body = new ApiError(Instant.now(clock), status.value(), status.getReasonPhrase(),
-                message, request.getRequestURI(), details);
+                message, request.getRequestURI(), MDC.get("requestId"), fieldErrors, details);
         return new ResponseEntity<>(body, headers, status);
     }
 
@@ -271,10 +294,5 @@ public class GlobalExceptionHandler {
             }
         }
         return null;
-    }
-
-    private static String shorten(String text) {
-        String firstLine = text.lines().findFirst().orElse(text);
-        return firstLine.length() > MAX_DETAIL_LENGTH ? firstLine.substring(0, MAX_DETAIL_LENGTH) + "…" : firstLine;
     }
 }

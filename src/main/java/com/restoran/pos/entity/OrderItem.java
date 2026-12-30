@@ -55,9 +55,9 @@ public class OrderItem {
     public OrderItem(Product product, Integer quantity, String note) {
         this.product = product;
         this.productName = product.getName();
-        this.unitPrice = product.getPrice();
+        this.unitPrice = product.getEffectivePrice();
         this.quantity = quantity;
-        this.lineTotal = product.getPrice().multiply(BigDecimal.valueOf(quantity));
+        this.lineTotal = this.unitPrice.multiply(BigDecimal.valueOf(quantity));
         this.note = note;
     }
 

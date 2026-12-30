@@ -1,5 +1,6 @@
 package com.restoran.pos.service;
 
+import com.restoran.pos.dto.allergen.AllergenResponse;
 import com.restoran.pos.dto.product.MenuItemResponse;
 import com.restoran.pos.dto.product.ProductCreateRequest;
 import com.restoran.pos.dto.product.ProductPatchRequest;
@@ -21,6 +22,12 @@ public interface ProductService {
     ProductResponse patch(Long id, ProductPatchRequest request);
 
     void delete(Long id);
+
+    List<AllergenResponse> findAllergens(Long productId);
+
+    ProductResponse addAllergen(Long productId, Long allergenId);
+
+    void removeAllergen(Long productId, Long allergenId);
 
     List<MenuItemResponse> findMenu(String category);
 

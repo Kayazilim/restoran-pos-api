@@ -1,5 +1,7 @@
 package com.restoran.pos.dto.table;
 
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -21,10 +23,12 @@ public record TableCreateRequest(
         Integer capacity,
 
         @Schema(description = "Konum", example = "Bahçe")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Konum yalnızca boşluk olamaz")
         @Size(max = 50, message = "Konum en fazla 50 karakter olabilir")
         String location,
 
         @Schema(description = "Masaya atanacak garsonun kullanıcı kimliği", example = "2")
+        @Positive(message = "Garson kimliği pozitif olmalıdır")
         Long waiterId,
 
         @Schema(description = "Masa kullanımda mı? (gönderilmezse true)", example = "true")

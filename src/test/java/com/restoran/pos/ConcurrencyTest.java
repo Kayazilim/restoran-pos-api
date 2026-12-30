@@ -171,7 +171,7 @@ class ConcurrencyTest {
 
     private ProductResponse createProduct(int stock) {
         return productService.create(new ProductCreateRequest("Eşzamanlılık Test Ürünü " + UUID.randomUUID(), null,
-                "Test", new BigDecimal("100.00"), stock, List.of(), true));
+                "Test", new BigDecimal("100.00"), null, stock, List.of(), true));
     }
 
     private TableCreatedResponse createTable(Long waiterId) {

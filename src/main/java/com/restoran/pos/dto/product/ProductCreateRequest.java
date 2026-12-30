@@ -1,5 +1,8 @@
 package com.restoran.pos.dto.product;
 
+import com.restoran.pos.validation.ValidDiscount;
+import com.restoran.pos.validation.Discountable;
+import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
@@ -14,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Schema(description = "Yeni ürün isteği. Gövdede 'id' gönderilse bile yok sayılır; kimliği veritabanı üretir.")
+@ValidDiscount
 public record ProductCreateRequest(
         @Schema(description = "Ürün adı (benzersiz)", example = "Fıstıklı Kadayıf")
         @NotBlank(message = "Ürün adı boş olamaz")
@@ -21,6 +25,7 @@ public record ProductCreateRequest(
         String name,
 
         @Schema(description = "Ürün açıklaması", example = "Antep fıstıklı, tel kadayıf tatlısı")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Açıklama yalnızca boşluk olamaz")
         @Size(max = 500, message = "Açıklama en fazla 500 karakter olabilir")
         String description,
 
@@ -35,6 +40,10 @@ public record ProductCreateRequest(
         @Digits(integer = 8, fraction = 2, message = "Fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
         BigDecimal price,
 
+        @Schema(description = "İndirimli birim fiyat (TL); fiyattan küçük olmalıdır", example = "200.00")
+        @Digits(integer = 8, fraction = 2, message = "İndirimli fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
+        BigDecimal discountedPrice,
+
         @Schema(description = "Stok adedi", example = "15")
         @NotNull(message = "Stok adedi zorunludur")
         @PositiveOrZero(message = "Stok adedi negatif olamaz")
@@ -47,5 +56,5 @@ public record ProductCreateRequest(
              @Size(max = 40, message = "Alerjen adı en fazla 40 karakter olabilir") String> allergens,
 
         @Schema(description = "Menüde gösterilsin mi? (gönderilmezse true)", example = "true")
-        Boolean active) {
+        Boolean active) implements Discountable {
 }

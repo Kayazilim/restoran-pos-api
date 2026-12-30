@@ -3,12 +3,14 @@ package com.restoran.pos.service.impl;
 import com.restoran.pos.entity.DocumentType;
 import com.restoran.pos.entity.KnowledgeDocument;
 import com.restoran.pos.entity.Permission;
+import com.restoran.pos.entity.Allergen;
 import com.restoran.pos.entity.Product;
 import com.restoran.pos.entity.RestaurantTable;
 import com.restoran.pos.entity.Role;
 import com.restoran.pos.entity.UserAccount;
 import com.restoran.pos.repository.KnowledgeDocumentRepository;
 import com.restoran.pos.repository.PermissionRepository;
+import com.restoran.pos.repository.AllergenRepository;
 import com.restoran.pos.repository.ProductRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
 import com.restoran.pos.repository.RoleRepository;
@@ -47,6 +49,7 @@ public class DataSeedServiceImpl implements DataSeedService {
     private final UserAccountRepository userAccountRepository;
     private final RestaurantTableRepository tableRepository;
     private final ProductRepository productRepository;
+    private final AllergenRepository allergenRepository;
     private final KnowledgeDocumentRepository documentRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -55,6 +58,7 @@ public class DataSeedServiceImpl implements DataSeedService {
                                UserAccountRepository userAccountRepository,
                                RestaurantTableRepository tableRepository,
                                ProductRepository productRepository,
+                               AllergenRepository allergenRepository,
                                KnowledgeDocumentRepository documentRepository,
                                PasswordEncoder passwordEncoder) {
         this.permissionRepository = permissionRepository;
@@ -62,6 +66,7 @@ public class DataSeedServiceImpl implements DataSeedService {
         this.userAccountRepository = userAccountRepository;
         this.tableRepository = tableRepository;
         this.productRepository = productRepository;
+        this.allergenRepository = allergenRepository;
         this.documentRepository = documentRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -74,6 +79,9 @@ public class DataSeedServiceImpl implements DataSeedService {
         if (userAccountRepository.count() == 0) {
             seedUsersAndTables(roles);
             log.info("Örnek kullanıcılar ve masalar yüklendi.");
+        }
+        if (allergenRepository.findAll().isEmpty()) {
+            seedAllergens();
         }
         if (productRepository.findAll().isEmpty()) {
             seedProducts();
@@ -139,6 +147,13 @@ public class DataSeedServiceImpl implements DataSeedService {
         return userAccountRepository.save(user);
     }
 
+    private void seedAllergens() {
+        List.of(new Allergen("GLUTEN", "gluten"), new Allergen("SUT", "süt"), new Allergen("YUMURTA", "yumurta"),
+                        new Allergen("KEREVIZ", "kereviz"), new Allergen("ANTEP_FISTIGI", "antep fıstığı"),
+                        new Allergen("FINDIK", "fındık"))
+                .forEach(allergenRepository::save);
+    }
+
     private void seedProducts() {
         List.of(
                 product("Mercimek Çorbası", "Kırmızı mercimek, soğan ve havuçla; tereyağlı pul biber sosuyla",
@@ -164,10 +179,13 @@ public class DataSeedServiceImpl implements DataSeedService {
         ).forEach(productRepository::save);
     }
 
-    private static Product product(String name, String description, String category, String price,
-                                   int stock, String allergens) {
-        return new Product(name, description, category, new BigDecimal(price), stock,
-                allergens.isBlank() ? null : allergens, true);
+    private Product product(String name, String description, String category, String price,
+                            int stock, String allergens) {
+        Product product = new Product(name, description, category, new BigDecimal(price), stock, true);
+        if (!allergens.isBlank()) {
+            allergenRepository.findByNames(List.of(allergens.split(","))).forEach(product::addAllergen);
+        }
+        return product;
     }
 
     private void seedKnowledgeDocuments() {

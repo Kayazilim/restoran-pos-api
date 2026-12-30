@@ -34,19 +34,23 @@ public class ProductRepositoryImpl implements ProductRepository {
 
     @Override
     public Optional<Product> findById(Long id) {
-        return Optional.ofNullable(entityManager.find(Product.class, id));
+        return entityManager.createQuery(
+                        "SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.allergens WHERE p.id = :id", Product.class)
+                .setParameter("id", id)
+                .getResultList().stream().findFirst();
     }
 
     @Override
     public List<Product> findAll() {
-        return entityManager.createQuery("SELECT p FROM Product p ORDER BY p.id", Product.class)
+        return entityManager.createQuery("SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.allergens ORDER BY p.id", Product.class)
                 .getResultList();
     }
 
     @Override
     public List<Product> findByFilter(String category, Boolean active) {
         boolean filterByCategory = category != null && !category.isBlank();
-        StringBuilder jpql = new StringBuilder("SELECT p FROM Product p WHERE 1 = 1");
+        StringBuilder jpql = new StringBuilder(
+                "SELECT DISTINCT p FROM Product p LEFT JOIN FETCH p.allergens WHERE 1 = 1");
         if (filterByCategory) {
             jpql.append(" AND LOWER(p.category) = LOWER(:category)");
         }

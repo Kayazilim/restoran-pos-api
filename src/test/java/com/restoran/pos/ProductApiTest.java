@@ -64,7 +64,8 @@ class ProductApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().exists(HttpHeaders.LOCATION))
                 .andExpect(jsonPath("$.name").value(name))
-                .andExpect(jsonPath("$.allergens[0]").value("süt"))
+                .andExpect(jsonPath("$.allergens[0]").value("gluten"))
+                .andExpect(jsonPath("$.allergens[1]").value("süt"))
                 .andExpect(jsonPath("$.active").value(true))
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(created, "$.id")).longValue();
@@ -135,8 +136,8 @@ class ProductApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.timestamp").exists())
-                .andExpect(jsonPath("$.details[*]", hasItem(containsString("price"))))
-                .andExpect(jsonPath("$.details[*]", hasItem(containsString("name"))));
+                .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("price")))
+                .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("name")));
 
         mockMvc.perform(post("/api/products").with(httpBasic(ADMIN, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)

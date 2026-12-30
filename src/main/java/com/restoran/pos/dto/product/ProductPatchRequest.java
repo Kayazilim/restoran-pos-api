@@ -1,5 +1,6 @@
 package com.restoran.pos.dto.product;
 
+import jakarta.validation.constraints.Positive;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
@@ -17,6 +18,7 @@ import java.util.List;
 public record ProductPatchRequest(
         @Schema(description = "Birincil anahtar değiştirilemez; URL'dekinden farklı bir id gönderilirse 400 döner.",
                 example = "1")
+        @Positive(message = "id pozitif olmalıdır")
         Long id,
 
         @Schema(description = "Ürün adı", example = "Fıstıklı Kadayıf")
@@ -25,6 +27,7 @@ public record ProductPatchRequest(
         String name,
 
         @Schema(description = "Ürün açıklaması")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Açıklama yalnızca boşluk olamaz")
         @Size(max = 500, message = "Açıklama en fazla 500 karakter olabilir")
         String description,
 
@@ -37,6 +40,10 @@ public record ProductPatchRequest(
         @DecimalMin(value = "0.01", message = "Fiyat 0'dan büyük olmalıdır")
         @Digits(integer = 8, fraction = 2, message = "Fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
         BigDecimal price,
+
+        @Schema(description = "İndirimli birim fiyat (TL); fiyattan küçük olmalıdır", example = "200.00")
+        @Digits(integer = 8, fraction = 2, message = "İndirimli fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
+        BigDecimal discountedPrice,
 
         @Schema(description = "Stok adedi", example = "30")
         @PositiveOrZero(message = "Stok adedi negatif olamaz")
