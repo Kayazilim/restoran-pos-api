@@ -62,7 +62,7 @@ Testler `test` profiliyle H2 üzerinde çalışır; `dev` yalnız hiçbir profil
 
 | Kesinti | liveness | readiness | Etki |
 |---|---|---|---|
-| Veritabanı | UP | **DOWN** (503) | İstek karşılanamaz; yeniden başlatma gerekmez, DB dönünce düzelir |
+| Veritabanı | UP | **DOWN** (5 sn içinde 503) | İstek karşılanamaz; yeniden başlatma gerekmez, DB dönünce düzelir |
 | Ollama / model yok | UP | UP | Yalnız yapay zekâ uçları hata döner (503/504) |
 | Kimlik servisi | UP | UP (API) | Yeni giriş ve masa hesabı işlemleri yapılamaz |
 

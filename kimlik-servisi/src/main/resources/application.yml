@@ -5,6 +5,8 @@ spring:
     default: dev
   datasource:
     hikari:
+      # Veritabanı kapalıyken istekler ve readiness 30 sn (Hikari varsayılanı) yerine en çok 5 sn bekler.
+      connection-timeout: 5000
       transaction-isolation: TRANSACTION_READ_COMMITTED
   jpa:
     open-in-view: false

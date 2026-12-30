@@ -7,6 +7,8 @@ spring:
   datasource:
     # Bağlantı bilgileri profil dosyalarındadır (dev: yerel varsayılanlar, prod: yalnız ortam değişkeni).
     hikari:
+      # Veritabanı kapalıyken istekler ve readiness 30 sn (Hikari varsayılanı) yerine en çok 5 sn bekler.
+      connection-timeout: 5000
       # Satır kilidi alındıktan sonraki okumalar her zaman en güncel commit edilmiş veriyi görür.
       transaction-isolation: TRANSACTION_READ_COMMITTED
   jpa:
