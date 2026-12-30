@@ -48,7 +48,7 @@ canlı doğrulama sunum adımlarıyla yapılır.
 | 2 | ≥3 rol, yetkiye çevirme, izin tablosu | `JwtCurrentUserConverter`, [izin-tablosu.md](izin-tablosu.md) | 4.3 |
 | 2 | URL + `@PreAuthorize`; PATCH güncelleme izni | `SecurityConfig`, `service/impl/*` | 4.3, 5.5 |
 | 2 | Sahip token `sub`'ından | `OrderServiceImpl.placeOrder`, `OrderReviewServiceImpl.create` | 5.1, 6.1 |
-| 3 | Tüm erişim yolları; listede sorgu kısıtı | `AccessPolicy`, `OrderRepositoryImpl.search`, `OrderReviewRepositoryImpl.search`, `ReviewAnalysisServiceImpl` | 5, 6.5, 6.6 |
+| 3 | Tüm erişim yolları; listede sorgu kısıtı | `AccessPolicy`, `OrderRepositoryImpl.search`, `OrderReviewRepositoryImpl.search`, `OrderReviewServiceImpl` | 5, 6.5, 6.6 |
 | 2 | 401/403/404, ortak JSON | `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler` | 4, 5 |
 | 1 | CORS ve OPTIONS | `SecurityConfig.corsConfigurationSource` | `OPTIONS /api/orders` + `Origin` |
 | 1 | CSRF gerekçesi | [teknik-kararlar.md](teknik-kararlar.md#güvenlik) | – |

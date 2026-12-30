@@ -3,23 +3,17 @@ package com.restoran.pos.service.impl;
 import com.restoran.pos.ai.AiException;
 import com.restoran.pos.ai.AiGateway;
 import com.restoran.pos.dto.review.ReviewResponse;
-import com.restoran.pos.entity.OrderReview;
 import com.restoran.pos.entity.ReviewCategory;
 import com.restoran.pos.entity.ReviewSentiment;
-import com.restoran.pos.exception.ConflictException;
-import com.restoran.pos.exception.ResourceNotFoundException;
-import com.restoran.pos.repository.OrderReviewRepository;
-import com.restoran.pos.security.AccessPolicy;
 import com.restoran.pos.security.CurrentUser;
 import com.restoran.pos.security.Permissions;
+import com.restoran.pos.service.OrderReviewService;
+import com.restoran.pos.service.OrderReviewService.AnalysisInput;
+import com.restoran.pos.service.OrderReviewService.AnalysisResult;
 import com.restoran.pos.service.ReviewAnalysisService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -61,58 +55,30 @@ public class ReviewAnalysisServiceImpl implements ReviewAnalysisService {
 
     private static final Pattern NOT_PLAIN_TEXT = Pattern.compile("[<>\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|&#?\\p{Alnum}+;");
 
-    private final OrderReviewRepository reviewRepository;
-    private final AccessPolicy accessPolicy;
+    private final OrderReviewService reviewService;
     private final AiGateway aiGateway;
-    private final Clock clock;
-    private final TransactionTemplate readTransaction;
-    private final TransactionTemplate writeTransaction;
 
-    public ReviewAnalysisServiceImpl(OrderReviewRepository reviewRepository,
-                                     AccessPolicy accessPolicy,
-                                     AiGateway aiGateway,
-                                     Clock clock,
-                                     PlatformTransactionManager transactionManager) {
-        this.reviewRepository = reviewRepository;
-        this.accessPolicy = accessPolicy;
+    public ReviewAnalysisServiceImpl(OrderReviewService reviewService, AiGateway aiGateway) {
+        this.reviewService = reviewService;
         this.aiGateway = aiGateway;
-        this.clock = clock;
-        this.readTransaction = new TransactionTemplate(transactionManager);
-        this.readTransaction.setReadOnly(true);
-        this.writeTransaction = new TransactionTemplate(transactionManager);
     }
 
+    /** Bilerek {@code @Transactional} değildir: okuma ve kayıt {@link OrderReviewService} içinde ayrı işlemlerdir. */
     @PreAuthorize("hasAuthority('" + Permissions.REVIEW_ANALYZE + "')")
     @Override
     public ReviewResponse analyze(Long reviewId, CurrentUser user) {
-        Snapshot snapshot = readTransaction.execute(status -> {
-            OrderReview review = getAccessible(reviewId, user);
-            return new Snapshot(review.getRating(), review.getComment(), review.getVersion());
-        });
+        AnalysisInput input = reviewService.loadForAnalysis(reviewId, user);
 
         Draft draft = aiGateway.acquire(user).generate(SYSTEM_PROMPT, USER_TEMPLATE,
-                Map.of("puan", Integer.toString(snapshot.rating()),
-                        "yorum", AiGateway.escape(mask(snapshot.comment()))),
+                Map.of("puan", Integer.toString(input.rating()),
+                        "yorum", AiGateway.escape(mask(input.comment()))),
                 Draft.class);
+        AnalysisResult result = new AnalysisResult(
+                parse(ReviewSentiment.values(), draft.sentiment()),
+                parse(ReviewCategory.values(), draft.category()),
+                validSummary(draft.summary()));
 
-        ReviewSentiment sentiment = parse(ReviewSentiment.values(), draft.sentiment());
-        ReviewCategory category = parse(ReviewCategory.values(), draft.category());
-        String summary = validSummary(draft.summary());
-
-        return writeTransaction.execute(status -> {
-            OrderReview review = getAccessible(reviewId, user);
-            if (!review.getVersion().equals(snapshot.version())) {
-                throw new ConflictException("Yorum analiz sırasında değiştirildi; lütfen tekrar deneyin.");
-            }
-            review.applyAnalysis(sentiment, category, summary, Instant.now(clock));
-            return ReviewResponse.from(reviewRepository.update(review));
-        });
-    }
-
-    private OrderReview getAccessible(Long reviewId, CurrentUser user) {
-        return reviewRepository.findById(reviewId)
-                .filter(review -> accessPolicy.canAccessReview(user, review))
-                .orElseThrow(() -> ResourceNotFoundException.of("Yorum", reviewId));
+        return reviewService.saveAnalysis(reviewId, input.version(), result, user);
     }
 
     /** E-posta adreslerini ve uzun rakam dizilerini gizler. */
@@ -138,8 +104,5 @@ public class ReviewAnalysisServiceImpl implements ReviewAnalysisService {
 
     /** Modelden beklenen yapılandırılmış çıktı; alanlar uygulamada doğrulanır. */
     record Draft(String sentiment, String category, String summary) {
-    }
-
-    private record Snapshot(int rating, String comment, Long version) {
     }
 }

@@ -22,6 +22,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -34,13 +36,16 @@ public class OrderReviewServiceImpl implements OrderReviewService {
     private final OrderReviewRepository reviewRepository;
     private final OrderRepository orderRepository;
     private final AccessPolicy accessPolicy;
+    private final Clock clock;
 
     public OrderReviewServiceImpl(OrderReviewRepository reviewRepository,
                                   OrderRepository orderRepository,
-                                  AccessPolicy accessPolicy) {
+                                  AccessPolicy accessPolicy,
+                                  Clock clock) {
         this.reviewRepository = reviewRepository;
         this.orderRepository = orderRepository;
         this.accessPolicy = accessPolicy;
+        this.clock = clock;
     }
 
     @PreAuthorize("hasAuthority('" + Permissions.REVIEW_READ + "')")
@@ -63,10 +68,7 @@ public class OrderReviewServiceImpl implements OrderReviewService {
     @Override
     @Transactional(readOnly = true)
     public ReviewResponse findById(Long id, CurrentUser user) {
-        OrderReview review = reviewRepository.findById(id)
-                .filter(found -> accessPolicy.canAccessReview(user, found))
-                .orElseThrow(() -> ResourceNotFoundException.of("Yorum", id));
-        return ReviewResponse.from(review);
+        return ReviewResponse.from(getAccessible(id, user));
     }
 
     @PreAuthorize("hasAuthority('" + Permissions.REVIEW_READ + "')")
@@ -129,6 +131,32 @@ public class OrderReviewServiceImpl implements OrderReviewService {
             throw new ForbiddenOperationException("Başkasının yorumunu silemezsiniz.");
         }
         reviewRepository.delete(review);
+    }
+
+    @PreAuthorize("hasAuthority('" + Permissions.REVIEW_ANALYZE + "')")
+    @Override
+    @Transactional(readOnly = true)
+    public AnalysisInput loadForAnalysis(Long id, CurrentUser user) {
+        OrderReview review = getAccessible(id, user);
+        return new AnalysisInput(review.getRating(), review.getComment(), review.getVersion());
+    }
+
+    @PreAuthorize("hasAuthority('" + Permissions.REVIEW_ANALYZE + "')")
+    @Override
+    @Transactional
+    public ReviewResponse saveAnalysis(Long id, Long expectedVersion, AnalysisResult result, CurrentUser user) {
+        OrderReview review = getAccessible(id, user);
+        if (!review.getVersion().equals(expectedVersion)) {
+            throw new ConflictException("Yorum analiz sırasında değiştirildi; lütfen tekrar deneyin.");
+        }
+        review.applyAnalysis(result.sentiment(), result.category(), result.summary(), Instant.now(clock));
+        return ReviewResponse.from(reviewRepository.update(review));
+    }
+
+    private OrderReview getAccessible(Long id, CurrentUser user) {
+        return reviewRepository.findById(id)
+                .filter(review -> accessPolicy.canAccessReview(user, review))
+                .orElseThrow(() -> ResourceNotFoundException.of("Yorum", id));
     }
 
     private OrderReview getOwn(Long orderId, CurrentUser user) {
