@@ -262,6 +262,17 @@ class OwnershipAndTokenTest {
     }
 
     @Test
+    void explicitNullWaiterInTablePatchIsRejectedAndAssignmentStays() throws Exception {
+        mockMvc.perform(patch("/api/tables/5").with(bearer(ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"waiterSub\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("waiterSub"))
+                .andExpect(jsonPath("$.requestId").isNotEmpty());
+        mockMvc.perform(get("/api/tables/5").with(bearer(ADMIN)))
+                .andExpect(jsonPath("$.waiterSub").value(TestJwt.sub(3)));
+    }
+
+    @Test
     void onlyActiveWaitersCanBeAssigned() throws Exception {
         for (String sub : List.of(TestJwt.sub(4), TestJwt.sub(6))) {
             mockMvc.perform(patch("/api/tables/6").with(bearer(ADMIN))

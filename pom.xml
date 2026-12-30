@@ -89,14 +89,10 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- Spring AI: Gemini sohbet + embedding modeli ve vektör deposu (RAG) -->
+        <!-- Spring AI: yerel Ollama sohbet + embedding modeli ve vektör deposu (RAG) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-google-genai</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-google-genai-embedding</artifactId>
+            <artifactId>spring-ai-starter-model-ollama</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>

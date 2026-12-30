@@ -1,7 +1,7 @@
 package com.restoran.pos.dto.product;
 
 import com.restoran.pos.entity.Product;
-import com.restoran.pos.util.AllergenFormatter;
+import com.restoran.pos.util.AllergenNames;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -15,6 +15,8 @@ public record ProductResponse(
         String description,
         @Schema(example = "Tatlılar") String category,
         @Schema(example = "220.00") BigDecimal price,
+        @Schema(description = "İndirim yoksa null", example = "200.00") BigDecimal discountedPrice,
+        @Schema(description = "Satışta geçerli fiyat", example = "200.00") BigDecimal effectivePrice,
         @Schema(example = "1") Integer stockQuantity,
         List<String> allergens,
         boolean active,
@@ -25,8 +27,8 @@ public record ProductResponse(
 
     public static ProductResponse from(Product product) {
         return new ProductResponse(product.getId(), product.getName(), product.getDescription(),
-                product.getCategory(), product.getPrice(), product.getStockQuantity(),
-                AllergenFormatter.split(product.getAllergens()), product.isActive(), product.isAvailable(),
+                product.getCategory(), product.getPrice(), product.getDiscountedPrice(), product.getEffectivePrice(), product.getStockQuantity(),
+                AllergenNames.of(product.getAllergens()), product.isActive(), product.isAvailable(),
                 product.getVersion(), product.getCreatedAt(), product.getUpdatedAt());
     }
 }

@@ -172,7 +172,7 @@ class ConcurrencyTest {
 
     private ProductResponse createProduct(int stock) {
         return testAuth.runAs(TestUsers.ADMIN, () -> productService.create(new ProductCreateRequest(
-                "Eşzamanlılık Test Ürünü " + UUID.randomUUID(), null, "Test", new BigDecimal("100.00"), stock,
+                "Eşzamanlılık Test Ürünü " + UUID.randomUUID(), null, "Test", new BigDecimal("100.00"), null, stock,
                 List.of(), true)));
     }
 

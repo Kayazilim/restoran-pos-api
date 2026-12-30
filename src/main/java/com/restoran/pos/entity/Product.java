@@ -5,6 +5,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -12,6 +15,11 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Menüdeki ürün. Fiyat ve stok yalnızca YÖNETİCİ tarafından değiştirilir; sipariş onaylandığında stok,
@@ -41,9 +49,16 @@ public class Product {
     @Column(name = "stock_quantity", nullable = false)
     private Integer stockQuantity;
 
-    /** Virgülle ayrılmış alerjen listesi (ör. "gluten,süt"). */
-    @Column(name = "allergens", length = 500)
-    private String allergens;
+    /** İndirimli fiyat; yoksa null. Doluysa 0'dan büyük ve {@code price}'tan küçüktür. */
+    @Column(name = "discounted_price", precision = 10, scale = 2)
+    private BigDecimal discountedPrice;
+
+    /** Çoktan çoğa ilişkinin sahip tarafı (product_allergens ara tablosu; ara entity ve cascade yok). */
+    @ManyToMany
+    @JoinTable(name = "product_allergens",
+            joinColumns = @JoinColumn(name = "product_id"),
+            inverseJoinColumns = @JoinColumn(name = "allergen_id"))
+    private Set<Allergen> allergens = new LinkedHashSet<>();
 
     @Column(name = "active", nullable = false)
     private boolean active;
@@ -64,13 +79,12 @@ public class Product {
     }
 
     public Product(String name, String description, String category, BigDecimal price,
-                   Integer stockQuantity, String allergens, boolean active) {
+                   Integer stockQuantity, boolean active) {
         this.name = name;
         this.description = description;
         this.category = category;
         this.price = price;
         this.stockQuantity = stockQuantity;
-        this.allergens = allergens;
         this.active = active;
     }
 
@@ -135,12 +149,41 @@ public class Product {
         this.stockQuantity = stockQuantity;
     }
 
-    public String getAllergens() {
-        return allergens;
+    public BigDecimal getDiscountedPrice() {
+        return discountedPrice;
     }
 
-    public void setAllergens(String allergens) {
-        this.allergens = allergens;
+    public void setDiscountedPrice(BigDecimal discountedPrice) {
+        this.discountedPrice = discountedPrice;
+    }
+
+    /** Satışta geçerli birim fiyat: indirim varsa indirimli fiyat, yoksa liste fiyatı. */
+    public BigDecimal getEffectivePrice() {
+        return discountedPrice != null ? discountedPrice : price;
+    }
+
+    public Set<Allergen> getAllergens() {
+        return Collections.unmodifiableSet(allergens);
+    }
+
+    public void addAllergen(Allergen allergen) {
+        if (allergens.add(allergen)) {
+            allergen.linkProduct(this);
+        }
+    }
+
+    public void removeAllergen(Allergen allergen) {
+        if (allergens.remove(allergen)) {
+            allergen.unlinkProduct(this);
+        }
+    }
+
+    /** Yalnızca farkı uygular: değişmeyen ilişkiler (ve ürün sürümü) olduğu gibi kalır. */
+    public void replaceAllergens(Collection<Allergen> newAllergens) {
+        List.copyOf(allergens).stream()
+                .filter(current -> !newAllergens.contains(current))
+                .forEach(this::removeAllergen);
+        newAllergens.forEach(this::addAllergen);
     }
 
     public boolean isActive() {
@@ -161,5 +204,17 @@ public class Product {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    /** Kimliğe göre eşitlik; henüz kaydedilmemiş nesne yalnızca kendisine eşittir. */
+    @Override
+    public boolean equals(Object other) {
+        return this == other || (other instanceof Product product && id != null && id.equals(product.getId()));
+    }
+
+    /** Sabit: kimlik persist sırasında atansa da nesne Set içinde kaybolmaz. */
+    @Override
+    public int hashCode() {
+        return Product.class.hashCode();
     }
 }

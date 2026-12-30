@@ -31,9 +31,34 @@
       "description": "Raporlarda gün sınırlarının hesaplandığı saat dilimi."
     },
     {
-      "name": "pos.assistant.gemini-api-key",
-      "type": "java.lang.String",
-      "description": "Gemini API anahtarı. 'tanimlanmadi' ise asistan anahtar kelime modunda çalışır."
+      "name": "pos.ai.requests-per-minute",
+      "type": "java.lang.Integer",
+      "description": "Kullanıcı başına dakikalık yapay zeka istek kotası."
+    },
+    {
+      "name": "pos.ai.max-input-chars",
+      "type": "java.lang.Integer",
+      "description": "Modele gönderilen kullanıcı mesajının en fazla karakter sayısı."
+    },
+    {
+      "name": "pos.ai.num-predict",
+      "type": "java.lang.Integer",
+      "description": "Modelin üretebileceği en fazla çıktı belirteci."
+    },
+    {
+      "name": "pos.ai.num-ctx",
+      "type": "java.lang.Integer",
+      "description": "Modelin bağlam penceresi (belirteç)."
+    },
+    {
+      "name": "pos.ai.connect-timeout",
+      "type": "java.time.Duration",
+      "description": "Ollama bağlantı zaman aşımı."
+    },
+    {
+      "name": "pos.ai.read-timeout",
+      "type": "java.time.Duration",
+      "description": "Ollama yanıt zaman aşımı; dolunca HTTP isteği iptal edilir."
     },
     {
       "name": "pos.assistant.top-k",
@@ -44,6 +69,21 @@
       "name": "pos.assistant.similarity-threshold",
       "type": "java.lang.Double",
       "description": "Bir belge parçasının bağlama alınması için gereken en düşük benzerlik skoru."
+    },
+    {
+      "name": "pos.assistant.index-path",
+      "type": "java.lang.String",
+      "description": "Kalıcı vektör indeksi dosyası."
+    },
+    {
+      "name": "pos.assistant.chunk-size",
+      "type": "java.lang.Integer",
+      "description": "Belge parçasının en fazla karakter sayısı (başlık hariç)."
+    },
+    {
+      "name": "pos.assistant.chunk-overlap",
+      "type": "java.lang.Integer",
+      "description": "Ardışık parçaların örtüşme karakter sayısı."
     }
   ]
 }

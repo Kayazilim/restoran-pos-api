@@ -9,16 +9,18 @@ spring:
     hibernate:
       ddl-auto: create-drop
   ai:
-    google:
-      genai:
-        api-key: tanimlanmadi
-        embedding:
-          api-key: tanimlanmadi
+    # Testler Ollama'ya çıkmaz; yapay zeka testleri sahte modelleri kendisi tanımlar.
+    model:
+      chat: none
+      embedding: none
+    ollama:
+      base-url: http://127.0.0.1:1
 
-# Ortamda GEMINI_API_KEY tanımlı olsa bile testler dış servise çıkmaz.
 pos:
+  ai:
+    requests-per-minute: 1000
   assistant:
-    gemini-api-key: tanimlanmadi
+    index-path: target/rag-test/${random.uuid}/index.json
 
 logging:
   level:

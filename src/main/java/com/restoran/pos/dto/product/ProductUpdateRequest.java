@@ -1,5 +1,8 @@
 package com.restoran.pos.dto.product;
 
+import com.restoran.pos.validation.ValidDiscount;
+import com.restoran.pos.validation.Discountable;
+import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
@@ -14,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Schema(description = "PUT ile tam güncelleme: tüm alanlar gönderilir; gönderilmeyen isteğe bağlı alanlar (açıklama) boşaltılır.")
+@ValidDiscount
 public record ProductUpdateRequest(
         @Schema(description = "Ürün adı (benzersiz)", example = "Fıstıklı Kadayıf")
         @NotBlank(message = "Ürün adı boş olamaz")
@@ -21,6 +25,7 @@ public record ProductUpdateRequest(
         String name,
 
         @Schema(description = "Ürün açıklaması", example = "Bol Antep fıstıklı kadayıf")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Açıklama yalnızca boşluk olamaz")
         @Size(max = 500, message = "Açıklama en fazla 500 karakter olabilir")
         String description,
 
@@ -34,6 +39,10 @@ public record ProductUpdateRequest(
         @DecimalMin(value = "0.01", message = "Fiyat 0'dan büyük olmalıdır")
         @Digits(integer = 8, fraction = 2, message = "Fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
         BigDecimal price,
+
+        @Schema(description = "İndirimli birim fiyat (TL); fiyattan küçük olmalıdır", example = "200.00")
+        @Digits(integer = 8, fraction = 2, message = "İndirimli fiyat en fazla 8 tam ve 2 ondalık basamak içerebilir")
+        BigDecimal discountedPrice,
 
         @Schema(description = "Stok adedi", example = "20")
         @NotNull(message = "Stok adedi zorunludur")
@@ -50,5 +59,5 @@ public record ProductUpdateRequest(
 
         @Schema(description = "Menüde gösterilsin mi?", example = "true")
         @NotNull(message = "active alanı zorunludur")
-        Boolean active) {
+        Boolean active) implements Discountable {
 }

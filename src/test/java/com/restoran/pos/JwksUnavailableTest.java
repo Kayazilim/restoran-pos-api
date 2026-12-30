@@ -13,7 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Kimlik servisi kapalıyken uygulama açılır; token doğrulanamadığında 500 değil 503 döner. */
-@SpringBootTest(properties = "pos.jwt.jwks-uri=http://127.0.0.1:1/auth/jwks")
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:jwks_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "pos.jwt.jwks-uri=http://127.0.0.1:1/auth/jwks"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class JwksUnavailableTest {

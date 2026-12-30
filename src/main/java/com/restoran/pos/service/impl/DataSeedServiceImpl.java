@@ -1,10 +1,13 @@
 package com.restoran.pos.service.impl;
 
+import com.restoran.pos.entity.AccessLevel;
 import com.restoran.pos.entity.DocumentType;
 import com.restoran.pos.entity.KnowledgeDocument;
+import com.restoran.pos.entity.Allergen;
 import com.restoran.pos.entity.Product;
 import com.restoran.pos.entity.RestaurantTable;
 import com.restoran.pos.repository.KnowledgeDocumentRepository;
+import com.restoran.pos.repository.AllergenRepository;
 import com.restoran.pos.repository.ProductRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
 import com.restoran.pos.service.DataSeedService;
@@ -33,13 +36,16 @@ public class DataSeedServiceImpl implements DataSeedService {
 
     private final RestaurantTableRepository tableRepository;
     private final ProductRepository productRepository;
+    private final AllergenRepository allergenRepository;
     private final KnowledgeDocumentRepository documentRepository;
 
     public DataSeedServiceImpl(RestaurantTableRepository tableRepository,
                                ProductRepository productRepository,
+                               AllergenRepository allergenRepository,
                                KnowledgeDocumentRepository documentRepository) {
         this.tableRepository = tableRepository;
         this.productRepository = productRepository;
+        this.allergenRepository = allergenRepository;
         this.documentRepository = documentRepository;
     }
 
@@ -50,13 +56,17 @@ public class DataSeedServiceImpl implements DataSeedService {
             seedTables();
             log.info("Örnek masalar yüklendi.");
         }
+        if (allergenRepository.findAll().isEmpty()) {
+            seedAllergens();
+        }
         if (productRepository.findAll().isEmpty()) {
             seedProducts();
             log.info("Örnek menü ürünleri yüklendi.");
         }
-        if (documentRepository.count() == 0) {
+        // Kodu olmayan belgeler eski sürümden kalmadır; bunlara kod verilir ve eksik örnek belgeler eklenir.
+        if (documentRepository.findAll().stream().allMatch(document -> document.getCode() == null)) {
             seedKnowledgeDocuments();
-            log.info("Asistan için menü ve alerjen belgeleri yüklendi.");
+            log.info("Asistan belgeleri yüklendi.");
         }
     }
 
@@ -77,6 +87,13 @@ public class DataSeedServiceImpl implements DataSeedService {
 
     private static String seedSub(int number) {
         return "00000000-0000-4000-8000-%012d".formatted(number);
+    }
+
+    private void seedAllergens() {
+        List.of(new Allergen("GLUTEN", "gluten"), new Allergen("SUT", "süt"), new Allergen("YUMURTA", "yumurta"),
+                        new Allergen("KEREVIZ", "kereviz"), new Allergen("ANTEP_FISTIGI", "antep fıstığı"),
+                        new Allergen("FINDIK", "fındık"))
+                .forEach(allergenRepository::save);
     }
 
     private void seedProducts() {
@@ -104,17 +121,42 @@ public class DataSeedServiceImpl implements DataSeedService {
         ).forEach(productRepository::save);
     }
 
-    private static Product product(String name, String description, String category, String price,
-                                   int stock, String allergens) {
-        return new Product(name, description, category, new BigDecimal(price), stock,
-                allergens.isBlank() ? null : allergens, true);
+    private Product product(String name, String description, String category, String price,
+                            int stock, String allergens) {
+        Product product = new Product(name, description, category, new BigDecimal(price), stock, true);
+        if (!allergens.isBlank()) {
+            allergenRepository.findByNames(List.of(allergens.split(","))).forEach(product::addAllergen);
+        }
+        return product;
     }
 
     private void seedKnowledgeDocuments() {
-        documentRepository.save(new KnowledgeDocument("Menü Bilgileri", DocumentType.MENU,
-                readClasspathText("knowledge/menu-bilgileri.md")));
-        documentRepository.save(new KnowledgeDocument("Alerjen Bilgileri", DocumentType.ALLERGEN,
-                readClasspathText("knowledge/alerjen-bilgileri.md")));
+        seedDocument("K-01", "Menü Bilgileri", DocumentType.MENU, AccessLevel.GENEL, "menu-bilgileri");
+        seedDocument("K-02", "Alerjen Bilgileri", DocumentType.ALLERGEN, AccessLevel.GENEL, "alerjen-bilgileri");
+        seedDocument("K-03", "Rezervasyon, İade ve Kampanya Koşulları", DocumentType.POLICY, AccessLevel.GENEL,
+                "musteri-kosullari");
+        seedDocument("K-04", "Müşteri Yorumları Derlemesi", DocumentType.POLICY, AccessLevel.GENEL,
+                "musteri-yorumlari");
+        seedDocument("K-05", "Servis ve Mutfak Hijyen Prosedürü", DocumentType.PROCEDURE, AccessLevel.PERSONEL,
+                "hijyen-proseduru");
+        seedDocument("K-06", "Kasa ve Personel İndirim Yetkisi", DocumentType.PROCEDURE, AccessLevel.PERSONEL,
+                "kasa-indirim-yetkisi");
+        seedDocument("K-07", "Tedarik ve Fiyatlandırma Politikası", DocumentType.POLICY, AccessLevel.YONETIM,
+                "tedarik-fiyatlandirma");
+        seedDocument("K-08", "Ücret ve Disiplin Kuralları", DocumentType.POLICY, AccessLevel.YONETIM,
+                "ucret-disiplin");
+    }
+
+    private void seedDocument(String code, String title, DocumentType type, AccessLevel level, String file) {
+        documentRepository.findAll().stream()
+                .filter(document -> document.getTitle().equals(title))
+                .findFirst()
+                .ifPresentOrElse(document -> {
+                    document.setCode(code);
+                    document.setAccessLevel(level);
+                    documentRepository.update(document);
+                }, () -> documentRepository.save(new KnowledgeDocument(
+                        code, title, type, level, readClasspathText("knowledge/" + file + ".md"))));
     }
 
     private static String readClasspathText(String path) {

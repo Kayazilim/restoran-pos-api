@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: restoran-kimlik
+  profiles:
+    default: dev
+  datasource:
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      roles: YONETICI
+      probes:
+        enabled: true
+      group:
+        # Veritabanı yoksa servis hazır değildir; ama canlıdır (yeniden başlatılması gerekmez).
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+
+info:
+  app:
+    name: "@project.name@"
+    description: "@project.description@"
+    version: "@project.version@"
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    persist-authorization: true
+
+kimlik:
+  jwt:
+    issuer: ${JWT_ISSUER:http://localhost:8081}
+    # Bu servisin kendi uçlarında beklediği "aud" değeri
+    audience: ${JWT_AUDIENCE:restoran-kimlik}
+    # Üretilen token'ların "aud" listesi
+    issued-audiences: ${JWT_ISSUED_AUDIENCES:restoran-pos-api,restoran-kimlik}
+    ttl-minutes: ${JWT_TTL_MINUTES:15}
+    private-key-path: ${JWT_PRIVATE_KEY_PATH:./keys/jwt-private.pem}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  seed-demo-data: ${SEED_DEMO_DATA:true}
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"

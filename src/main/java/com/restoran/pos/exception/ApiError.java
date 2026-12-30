@@ -27,6 +27,12 @@ public record ApiError(
         @Schema(description = "Hatanın oluştuğu istek yolu", example = "/api/products/99")
         String path,
 
-        @Schema(description = "Alan bazlı doğrulama hataları veya ek ayrıntılar")
+        @Schema(description = "İstek kimliği (X-Request-Id)")
+        String requestId,
+
+        @Schema(description = "Alan bazlı doğrulama hataları")
+        List<ApiFieldError> fieldErrors,
+
+        @Schema(description = "Alan dışı ek ayrıntılar (ör. stok yetersizliği)")
         List<String> details) {
 }

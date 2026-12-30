@@ -1,5 +1,6 @@
 package com.restoran.pos.dto.table;
 
+import jakarta.validation.constraints.Pattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Max;
@@ -22,6 +23,7 @@ public record TableUpdateRequest(
         Integer capacity,
 
         @Schema(example = "Teras")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Konum yalnızca boşluk olamaz")
         @Size(max = 50, message = "Konum en fazla 50 karakter olabilir")
         String location,
 

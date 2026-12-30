@@ -116,7 +116,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/products/**").hasAuthority(PRODUCT_WRITE)
                         .requestMatchers(HttpMethod.PUT, "/api/products/**").hasAuthority(PRODUCT_WRITE)
                         .requestMatchers(HttpMethod.PATCH, "/api/products/**").hasAuthority(PRODUCT_WRITE)
+                        // Üründen alerjen çıkarmak ürün güncellemesidir (genel silme kuralından önce gelmeli)
+                        .requestMatchers(HttpMethod.DELETE, "/api/products/*/allergens/*").hasAuthority(PRODUCT_WRITE)
                         .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasAuthority(PRODUCT_DELETE)
+
+                        // Alerjen tanımları
+                        .requestMatchers(HttpMethod.GET, "/api/allergens/**").hasAuthority(MENU_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/allergens/**").hasAuthority(PRODUCT_WRITE)
+                        .requestMatchers(HttpMethod.PUT, "/api/allergens/**").hasAuthority(PRODUCT_WRITE)
+                        .requestMatchers(HttpMethod.PATCH, "/api/allergens/**").hasAuthority(PRODUCT_WRITE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/allergens/**").hasAuthority(PRODUCT_DELETE)
 
                         // Masalar
                         .requestMatchers(HttpMethod.GET, "/api/tables/**").hasAuthority(TABLE_READ)
@@ -145,7 +154,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/reports/**").hasAuthority(REPORT_READ)
 
                         // Asistan ve asistanın referans belgeleri
-                        .requestMatchers(HttpMethod.POST, "/api/assistant/questions").hasAuthority(ASSISTANT_USE)
+                        .requestMatchers(HttpMethod.POST, "/api/assistant/questions", "/api/assistant/search")
+                        .hasAuthority(ASSISTANT_USE)
+                        .requestMatchers(HttpMethod.POST, "/api/assistant/index").hasAuthority(KNOWLEDGE_WRITE)
                         .requestMatchers(HttpMethod.GET, "/api/knowledge-documents/**").hasAuthority(KNOWLEDGE_READ)
                         .requestMatchers(HttpMethod.POST, "/api/knowledge-documents/**").hasAuthority(KNOWLEDGE_WRITE)
                         .requestMatchers(HttpMethod.PUT, "/api/knowledge-documents/**").hasAuthority(KNOWLEDGE_WRITE)

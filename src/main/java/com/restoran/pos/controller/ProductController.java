@@ -1,5 +1,6 @@
 package com.restoran.pos.controller;
 
+import com.restoran.pos.dto.allergen.AllergenResponse;
 import com.restoran.pos.dto.product.ProductCreateRequest;
 import com.restoran.pos.dto.product.ProductPatchRequest;
 import com.restoran.pos.dto.product.ProductResponse;
@@ -95,6 +96,29 @@ public class ProductController {
     @ApiResponse(responseCode = "204", description = "Ürün silindi")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         productService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/allergens")
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_READ + "')")
+    @Operation(summary = "Ürünün alerjenlerini listele")
+    public List<AllergenResponse> findAllergens(@PathVariable Long id) {
+        return productService.findAllergens(id);
+    }
+
+    @PutMapping("/{id}/allergens/{allergenId}")
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_WRITE + "')")
+    @Operation(summary = "Ürüne alerjen ekle", description = "Tekrarlanan istek sonucu değiştirmez.")
+    public ProductResponse addAllergen(@PathVariable Long id, @PathVariable Long allergenId) {
+        return productService.addAllergen(id, allergenId);
+    }
+
+    @DeleteMapping("/{id}/allergens/{allergenId}")
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_WRITE + "')")
+    @Operation(summary = "Üründen alerjen çıkar", description = "Yalnızca bağlantı silinir; ürün ve alerjen korunur.")
+    @ApiResponse(responseCode = "204", description = "Bağlantı kaldırıldı")
+    public ResponseEntity<Void> removeAllergen(@PathVariable Long id, @PathVariable Long allergenId) {
+        productService.removeAllergen(id, allergenId);
         return ResponseEntity.noContent().build();
     }
 }
