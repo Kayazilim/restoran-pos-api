@@ -1,490 +1,305 @@
 # Restoran POS API
 
-**Spring Boot ile Çok Kanallı Sipariş (POS) API'si** — Sunucu Uygulama ve Geliştirme dersi projesi.
+Sunucu Uygulama Geliştirme (YZMSEC319) final projesi. Kafe/restoran için sipariş, mutfak, adisyon ve ödeme API'si;
+ayrı bir kimlik servisinin ürettiği JWT ile yetkilendirme, yerel model (Ollama) ile sipariş yorumu analizi ve
+erişim düzeyli, kaynak gösteren belge asistanı (RAG).
 
-Kafe ve restoranlarda yoğun saatlerde yaşanan eşzamanlılık krizlerini (son ürünün iki kişiye satılması, "Siparişi Ver"e arka arkaya basılınca çifte sipariş/çifte ücret) kesin olarak önleyen; rollere göre sınırlandırılmış, mutfağa sunucudan anlık bildirim gönderen ve yalnızca yüklenen belgelere dayanan bir personel asistanı sunan katmanlı REST API.
+## Belgeler
 
----
-
-## İçindekiler
-
-1. [Çözülen problemler](#1-çözülen-problemler)
-2. [Teknolojiler](#2-teknolojiler)
-3. [Gerekli yazılımlar](#3-gerekli-yazılımlar)
-4. [Hızlı başlangıç (Docker)](#4-hızlı-başlangıç-docker)
-5. [Yerel geliştirme](#5-yerel-geliştirme-mysql-dockerda-uygulama-terminalde)
-6. [Veritabanı ve bağlantı ayarları](#6-veritabanı-ve-bağlantı-ayarları)
-7. [Adresler (API, Swagger, Actuator)](#7-adresler)
-8. [Örnek kullanıcılar](#8-örnek-kullanıcılar-ve-rolleri)
-9. [Roller ve yetkiler](#9-roller-ve-yetkiler)
-10. [Uç noktalar](#10-uç-noktalar)
-11. [Eşzamanlılık çözümü](#11-eşzamanlılık-çözümü)
-12. [Mutfak bildirimi (SSE)](#12-mutfak-bildirimi-sse)
-13. [Personel asistanı (RAG)](#13-personel-asistanı-rag)
-14. [Hata modeli](#14-hata-modeli)
-15. [Testler](#15-testler)
-16. [Postman koleksiyonu](#16-postman-koleksiyonu)
-17. [Proje yapısı](#17-proje-yapısı)
-18. [Teknik gereklilikler kontrol listesi](#18-teknik-gereklilikler-kontrol-listesi)
-
----
-
-## 1. Çözülen problemler
-
-| Problem | Çözüm |
+| Belge | İçerik |
 |---|---|
-| **Son ürünü iki kişi aynı anda sipariş ediyor**, stok eksiye düşüyor | Ürün satırları `SELECT ... FOR UPDATE` (JPA `PESSIMISTIC_WRITE`) ile **id sırasıyla** kilitlenir. İkinci işlem bekler, güncel stoğu görür ve `409 Conflict` alır. Stok asla eksiye düşmez. |
-| **"Siparişi Ver"e arka arkaya basılıyor**, sipariş/ücret iki kez işleniyor | Sipariş ve ödeme isteklerinde zorunlu `Idempotency-Key` başlığı vardır. Aynı anahtarla gelen tekrarlar yeniden işlenmez; önceki kayıt `200` ve `Idempotent-Replayed: true` başlığıyla döner. Veritabanındaki `UNIQUE` kısıt da ek bir güvencedir. |
-| **Yoğun saatlerde sistem kilitleniyor** | Bütün işlemler kilitleri aynı sırada alır (masa → sipariş → ürünler → adisyon), bu yüzden kilitlenme (deadlock) oluşmaz. Kilit bekleme süresi sınırlıdır (`innodb_lock_wait_timeout=5`). Süre dolarsa istek beklemede kalmaz, anlaşılır bir `409` ile sonlanır. |
-| **Yetki ve erişim karmaşası** | HTTP Basic kimlik doğrulaması kullanılır. Rol → yetki eşlemesi veritabanında tutulur. Yetkilendirme HTTP metodu ve yol üzerinden (`SecurityFilterChain`) ve metot güvenliğiyle (`@PreAuthorize`) yapılır. Kayıt sahipliği denetimi sayesinde garson yalnızca kendi masalarına, müşteri yalnızca kendi masasına erişir. |
-| **Mutfak ekranları sürekli "yeni sipariş var mı?" diye soruyor** | Server-Sent Events (SSE) kullanılır: mutfak tek bir bağlantı açar, sunucu yalnızca sipariş geldiğinde ya da değiştiğinde haber verir. |
-| **Akıllı asistan alerjen bilgisini yanlış veriyor** | Spring AI ile RAG kullanılır: cevaplar yalnızca yüklenen menü ve alerjen belgelerinden üretilir. Belgelerde dayanak yoksa model hiç çağrılmaz ve "belgelerde yok" cevabı döner. Sıcaklık 0'dır ve kaynak belgeler cevapta gösterilir. |
+| [docs/veri-modeli.md](docs/veri-modeli.md) | ER diyagramları, ilişkiler, cascade ve yükleme |
+| [docs/izin-tablosu.md](docs/izin-tablosu.md) | Rol × işlem, kayıt ve belge düzeyi |
+| [docs/teknik-kararlar.md](docs/teknik-kararlar.md) | Tasarım kararları, riskler ve önlemler |
+| [docs/isletim.md](docs/isletim.md) | Profiller, ortam değişkenleri, sağlık uçları, anahtar ve veri kalıcılığı |
+| [docs/gosterim.md](docs/gosterim.md) | Sunum adımları ve beklenen sonuçlar |
+| [docs/kontrol-listesi.md](docs/kontrol-listesi.md) | Gereklilik maddeleri → kod |
+| [docs/rag-degerlendirme.md](docs/rag-degerlendirme.md) | 12 soruluk RAG değerlendirmesi (ayrıca eklenecek) |
 
-## 2. Teknolojiler
+## 1. Mimari
 
-| Bileşen | Sürüm / Not |
+```mermaid
+flowchart LR
+    I["İstemci (Postman / Swagger)"]
+    K["kimlik-servisi :8081"]
+    A["ana API :8080"]
+    DBK[("MySQL: restoran_kimlik")]
+    DBP[("MySQL: restoran_pos")]
+    O["Ollama :11434"]
+    V[("RAG indeksi (dosya)")]
+    I -->|"POST /auth/login"| K
+    I -->|"Bearer JWT"| A
+    A -->|"GET /auth/jwks"| K
+    A -->|"garson doğrulama, masa hesapları"| K
+    K --> DBK
+    A --> DBP
+    A --> O
+    A --> V
+```
+
+İki uygulama aynı MySQL sunucusunda ayrı veritabanı ve ayrı veritabanı kullanıcısı kullanır; aralarında yabancı
+anahtar yoktur, bağ token'daki `sub` değeridir. İçeride katmanlar: `controller → service (arayüz + impl) →
+repository (arayüz + impl, EntityManager) → MySQL`.
+
+## 2. Ön koşullar ve sürümler
+
+| Bileşen | Sürüm |
 |---|---|
-| Java | 21 |
-| Spring Boot | **4.1.2** |
-| Kalıcılık | JPA (Jakarta Persistence 3.2) + Hibernate 7, `EntityManager` ile **elle yazılmış repository'ler** (Spring Data JPA/REST **kullanılmaz**) |
-| Veritabanı | MySQL 8.4 |
-| Güvenlik | Spring Security 7, HTTP Basic, **Argon2id** (`Argon2PasswordEncoder`, BouncyCastle) |
-| Dokümantasyon | springdoc-openapi 3.2.0 (OpenAPI 3 + Swagger UI) |
-| Yapay zeka | Spring AI 2.0.2, Google Gemini (sohbet + `gemini-embedding-001`), `SimpleVectorStore` |
-| İzleme | Spring Boot Actuator (health, info, metrics) |
-| Test | JUnit 6, MockMvc, Spring Security Test, H2 (MySQL kipi) |
-| Çalıştırma | Docker + Docker Compose, Maven Wrapper |
+| Docker Desktop + Compose v2 | zorunlu (hızlı başlangıç için tek gereksinim) |
+| Java (yalnız Docker'sız çalıştırmada) | 21 |
+| Spring Boot | 4.1.2 |
+| Spring AI | 2.0.2 |
+| springdoc-openapi | 3.2.0 |
+| Bouncy Castle (Argon2, kimlik servisi) | 1.86 |
+| MySQL | 8.4 (compose imajı) |
+| Ollama | 0.40.26 (compose imajı) |
+| Modeller | `qwen3:1.7b` (üretim), `qwen3-embedding:0.6b` (embedding) |
 
-## 3. Gerekli yazılımlar
+Maven kurmak gerekmez (`mvnw`). Model indirme için internet ve disk alanı gerekir.
 
-| Yazılım | Neden | Windows kurulumu |
-|---|---|---|
-| **JDK 21** | Derleme ve çalıştırma | `winget install --id EclipseAdoptium.Temurin.21.JDK -e` |
-| **Docker Desktop** | MySQL ve uygulamayı konteynerde çalıştırma | `winget install --id Docker.DockerDesktop -e` (kurulumdan sonra bilgisayarı yeniden başlatın) |
-| **Git** | Kaynak kodu indirme | `winget install --id Git.Git -e` |
-| Postman (isteğe bağlı) | Hazır istek koleksiyonunu çalıştırma | `winget install --id Postman.Postman -e` |
+## 3. Hızlı başlangıç
 
-> Maven kurmanız **gerekmez**: proje Maven Wrapper (`mvnw` / `mvnw.cmd`) ile gelir ve doğru Maven sürümünü kendisi indirir.
-> MySQL'i ayrıca kurmanız da gerekmez; Docker Compose MySQL 8.4'ü otomatik başlatır.
+PowerShell:
 
-## 4. Hızlı başlangıç (Docker)
+```powershell
+Copy-Item .env.example .env      # "degistirin-..." değerlerini değiştirin
+docker compose up --build -d
+docker compose --profile modeller run --rm ollama-modeller   # modeller, bir kez
+docker compose ps
+```
 
-1. **Docker Desktop**'ı açın ve motorun çalıştığını ("Engine running") görün.
-2. Bir terminal (Windows'ta PowerShell) açın, projeyi indirip klasörüne girin:
-
-   ```bash
-   git clone https://github.com/Kayazilim/restoran-pos-api.git
-   cd restoran-pos-api
-   ```
-
-3. MySQL'i ve uygulamayı başlatın. İlk seferde imajlar indirilip proje derlendiği için birkaç dakika sürebilir:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-4. Tarayıcıda http://localhost:8080/actuator/health adresini açın. `{"status":"UP"}` görünüyorsa uygulama hazırdır. Swagger UI adresi: http://localhost:8080/swagger-ui.html
-
-İlk açılışta MySQL hazırlanır, şema oluşturulur ve örnek veriler (kullanıcılar, masalar, menü, asistan belgeleri) yüklenir. Uygulama günlüğünü izlemek için `docker logs -f restoran-pos-api` komutunu kullanın.
-
-Durdurmak için `docker compose down` komutunu kullanın. Veriler `mysql-data` biriminde saklandığından yeniden başlatmada **korunur**. Verileri tamamen silip örnek verilere dönmek isterseniz `docker compose down -v` kullanın. Koddaki bir değişikliği konteynere almak için `docker compose up -d --build` komutunu yeniden çalıştırın.
-
-**Gemini asistanı (isteğe bağlı):** [Google AI Studio](https://aistudio.google.com/apikey) üzerinden ücretsiz bir API anahtarı alın. Proje klasöründe `.env.example` dosyasını `.env` adıyla kopyalayın (PowerShell: `Copy-Item .env.example .env`). Dosyayı açın (`notepad .env`), anahtarı `GEMINI_API_KEY=` satırının sonuna yapıştırıp kaydedin ve `docker compose up -d` komutunu tekrar çalıştırın. `.env` dosyası `.gitignore` içinde olduğundan GitHub'a gönderilmez. Anahtar tanımlı değilse uygulama yine çalışır; asistan bu durumda yapay zeka kullanmadan belgelerden **birebir alıntı** yapan güvenli moda geçer.
-
-## 5. Yerel geliştirme (MySQL Docker'da, uygulama terminalde)
+bash:
 
 ```bash
-docker compose up -d mysql
-./mvnw spring-boot:run
+cp .env.example .env             # "degistirin-..." değerlerini değiştirin
+docker compose up --build -d
+docker compose --profile modeller run --rm ollama-modeller
+docker compose ps
 ```
 
-Windows'ta `./mvnw` yerine `mvnw.cmd` kullanın. Gemini anahtarı vermek için PowerShell'de çalıştırmadan önce `$env:GEMINI_API_KEY="..."` komutunu girin.
-
-**IntelliJ IDEA ile:** Projeyi **File → Open** ile açın ve proje JDK'sı olarak 21'i seçin. `docker compose up -d mysql` ile yalnızca veritabanını başlatın, ardından `RestoranPosApplication` sınıfının yanındaki ▶ düğmesiyle uygulamayı çalıştırın. Gemini anahtarı için çalıştırma yapılandırmasındaki **Environment variables** alanına `GEMINI_API_KEY=...` yazın. Docker'daki uygulama konteyneri de açıksa 8080 portu çakışır; önce `docker compose stop app` ile onu durdurun.
-
-Jar oluşturup çalıştırmak için:
+Sonra belgeleri indeksleyin (yönetici token'ı gerekir, bkz. [Token alma](#7-token-alma)):
 
 ```bash
-./mvnw clean package
-java -jar target/restoran-pos-api-1.0.0.jar
+curl -X POST http://localhost:8080/api/assistant/index -H "Authorization: Bearer $TOKEN"
 ```
 
-## 6. Veritabanı ve bağlantı ayarları
-
-Uygulama verileri **MySQL**'de kalıcı olarak saklanır. Şema, ilk açılışta Hibernate tarafından oluşturulur (`ddl-auto=update`). Sonraki açılışlarda mevcut veriler korunur; örnek veriler yalnızca tablolar boşken yüklenir.
-
-| Ortam değişkeni | Varsayılan | Açıklama |
-|---|---|---|
-| `DB_URL` | `jdbc:mysql://localhost:3306/restoran_pos?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false&sessionVariables=innodb_lock_wait_timeout=5` | JDBC adresi (Compose içinde host `mysql`) |
-| `DB_USERNAME` | `pos_user` | Veritabanı kullanıcısı |
-| `DB_PASSWORD` | `pos_pass` | Veritabanı parolası |
-| `MYSQL_ROOT_PASSWORD` | `root_pass` | Yalnızca MySQL konteyneri için |
-| `MYSQL_PORT` | `3306` | MySQL'in bilgisayarınızda açılacağı port (3306 doluysa ör. 3307) |
-| `GEMINI_API_KEY` | *(boş)* | Gemini API anahtarı; boşsa asistan anahtar kelime modunda çalışır |
-| `GEMINI_CHAT_MODEL` | `gemini-flash-lite-latest` | Sohbet modeli. Varsayılan, Google'ın her zaman güncel "lite" modele yönlendirdiği takma addır; sabit sürüm adları (ör. `gemini-2.5-flash`) zamanla yeni kullanıcılara kapatılabilir |
-| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Embedding modeli |
-| `SERVER_PORT` | `8080` | HTTP portu |
-| `POS_QR_BASE_URL` | `http://localhost:8080/qr` | Masa QR kodlarına yazılan adresin başlangıcı |
-
-**Kendi MySQL kurulumunuzu kullanacaksanız:**
-
-```sql
-CREATE DATABASE restoran_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'pos_user'@'%' IDENTIFIED BY 'pos_pass';
-GRANT ALL PRIVILEGES ON restoran_pos.* TO 'pos_user'@'%';
+```powershell
+Invoke-RestMethod -Method Post http://localhost:8080/api/assistant/index -Headers @{ Authorization = "Bearer $token" }
 ```
 
-Uygulamaya özel ayarlar `application.yml` içinde `pos.*` altında bulunur ve sınıflara `@Value` ile constructor parametresi olarak verilir:
+Yanıtta belge, parça, yeni embed edilen, yeniden kullanılan ve silinen parça sayıları döner.
 
-| Ayar | Değer | Kullanıldığı yer |
-|---|---|---|
-| `pos.order.max-quantity-per-item` | 20 | `OrderServiceImpl` |
-| `pos.concurrency.lock-timeout-ms` | 5000 | Repository kilit sorguları |
-| `pos.sse.heartbeat-seconds` / `emitter-timeout-minutes` | 25 / 30 | `SseKitchenNotifier` |
-| `pos.qr.base-url` | — | `TableServiceImpl` |
-| `pos.report.zone-id` | Europe/Istanbul | `ReportServiceImpl` |
-| `pos.assistant.top-k` / `similarity-threshold` | 4 / 0.55 | `RagMenuAssistant` |
+- **3306 doluysa** `.env` içinde `MYSQL_PORT=3307` gibi boş bir port verin. 8080/8081/11434 için `API_PORT`,
+  `KIMLIK_PORT`, `OLLAMA_PORT` (API portu değişirse `POS_QR_BASE_URL` da güncellenmeli).
+- **Ara sınavın veritabanı kullanılmaz.** Bu kurulum `restoran-pos-final-mysql` volume'unu boş başlatır; ara sınavdan
+  kalan `restoran-pos-api_mysql-data` volume'una dokunmaz.
+- Veritabanı parolaları volume ilk oluşturulurken yazılır; `.env` sonradan değişirse eski parola geçerli kalır.
 
-### Kayıtları veritabanında görmek
+## 4. Servis adresleri
 
-Postman'den yapılan ekleme, güncelleme ve silme işlemlerinin MySQL'e yansıdığını görmenin iki yolu vardır.
+| Ne | Adres |
+|---|---|
+| Ana API | http://localhost:8080 |
+| Ana API Swagger / OpenAPI | http://localhost:8080/swagger-ui.html , `/v3/api-docs` |
+| Kimlik servisi | http://localhost:8081 |
+| Kimlik Swagger | http://localhost:8081/swagger-ui.html |
+| JWKS (açık anahtar) | http://localhost:8081/auth/jwks |
+| Sağlık | `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (iki portta) |
+| Bilgi / metrikler | `/actuator/info` (açık), `/actuator/metrics` (yalnız yönetici) |
+| MySQL, Ollama | yalnız 127.0.0.1 (`MYSQL_PORT`, `OLLAMA_PORT`) |
 
-**Terminalden (ek kurulum gerekmez):**
+Compose varsayılanı `prod` profilidir ve Swagger yalnız `SWAGGER_ENABLED=true` iken açılır (`.env.example`'da `true`).
 
-```bash
-docker exec -it restoran-pos-mysql mysql -upos_user -ppos_pass restoran_pos
-```
+## 5. Profil seçimi
 
-Açılan `mysql>` satırında örnek sorgular:
+`SPRING_PROFILES_ACTIVE=dev|prod`. Aynı jar/imaj ile, yeniden derlemeden değişir. Profil verilmezse `dev`
+(yerel varsayılanlar, DEBUG günlük, Swagger açık); compose `prod` verir (zorunlu ayarların varsayılanı yok, sınırlı
+günlük, hata ayrıntısı kapalı). İki profilde de kimlik ve yetki denetimi aynıdır. Ayrıntı:
+[docs/isletim.md](docs/isletim.md).
 
-```sql
-SHOW TABLES;
-SELECT id, name, price, stock_quantity, active FROM products;
-SELECT id, table_id, bill_id, status, total_amount FROM orders;
-SELECT order_id, product_name, quantity, line_total FROM order_items;
-SELECT id, table_id, status, total_amount, paid_amount FROM bills;
-```
+## 6. Değerlendirme hesapları
 
-Çıkmak için `exit` yazın.
+`SEED_DEMO_DATA=true` iken (varsayılan) oluşturulan **demo** hesaplar:
 
-**MySQL Workbench veya IntelliJ'nin Database penceresiyle:** Host `localhost`, port `3306`, kullanıcı `pos_user`, parola `pos_pass`, şema `restoran_pos`.
-
-**Örnek kontrol:**
-- Postman'de `DELETE /api/products/{id}` gönderin. Ardından `SELECT * FROM products WHERE id = {id};` sorgusu boş döner.
-- `PATCH /api/products/{id}` ile `{"price": 99}` gönderin. Ardından aynı satırda yalnızca `price` (ve `updated_at`, `version`) sütunu değişir.
-
-## 7. Adresler
-
-| Ne | Adres | Erişim |
-|---|---|---|
-| API kök adresi | http://localhost:8080/api | HTTP Basic |
-| **Swagger UI** | http://localhost:8080/swagger-ui.html | Herkese açık ("Authorize" ile giriş yapın) |
-| OpenAPI çıktısı (JSON) | http://localhost:8080/v3/api-docs | Herkese açık |
-| Sağlık | http://localhost:8080/actuator/health | Herkese açık (ayrıntılar yalnızca yöneticiye) |
-| Uygulama bilgisi (ad, açıklama, sürüm) | http://localhost:8080/actuator/info | Herkese açık |
-| Metrikler | http://localhost:8080/actuator/metrics | Yalnızca YÖNETİCİ (`ACTUATOR_READ`) |
-| Mutfak bildirim akışı (SSE) | http://localhost:8080/api/kitchen/stream | MUTFAK |
-
-## 8. Örnek kullanıcılar ve rolleri
-
-| Kullanıcı adı | Parola | Rol | Açıklama |
+| Kullanıcı | Parola | Rol | Not |
 |---|---|---|---|
-| `yonetici` | `Yonetici123!` | YONETICI | Ürün, stok, fiyat, masa, kullanıcı ve rol yönetimi; raporlar |
-| `garson1` | `Garson123!` | GARSON | Masa 1, 2, 3'ün garsonu |
-| `garson2` | `Garson123!` | GARSON | Masa 4, 5, 6'nın garsonu |
-| `kasiyer` | `Kasiyer123!` | KASIYER | Açık adisyonlar, ödeme alma, adisyon kapatma |
-| `mutfak` | `Mutfak123!` | MUTFAK | Mutfak ekranı ve hazırlık durumu (fiyat/stok göremez) |
-| `masa-1` … `masa-6` | `qr-masa-1` … `qr-masa-6` | MUSTERI | Masadaki QR kodun taşıdığı, o masaya bağlı müşteri kimliği |
-| `pasif.garson` | `Garson123!` | GARSON | **Pasif hesap**: doğru parolayla bile `401` alır |
+| `yonetici` | `Yonetici123!` | YONETICI | |
+| `garson1` | `Garson123!` | GARSON | Masa 1-3 |
+| `garson2` | `Garson123!` | GARSON | Masa 4-6 |
+| `kasiyer` | `Kasiyer123!` | KASIYER | |
+| `mutfak` | `Mutfak123!` | MUTFAK | |
+| `pasif.garson` | `Garson123!` | GARSON | Pasif: giriş 401 |
+| `masa-1` … `masa-6` | `qr-masa-1` … `qr-masa-6` | MUSTERI | Masadaki QR hesabı |
 
-Yeni bir masa oluşturulduğunda (`POST /api/tables`) o masa için `masa-{numara}` adında bir müşteri hesabı ve rastgele bir QR anahtarı otomatik üretilir. Anahtar yalnızca bu yanıtta gösterilir. Veritabanında yalnızca Argon2id hash'i saklanır.
+## 7. Token alma
 
-## 9. Roller ve yetkiler
+Token 15 dakika geçerlidir (`JWT_TTL_MINUTES`). Yenileme (refresh) ucu yoktur; süre dolunca yeniden giriş yapılır.
 
-Okuma (`*_READ`), ekleme/güncelleme (`*_WRITE`, PUT ve PATCH dahil) ve silme (`*_DELETE`) ayrı yetki düzeyleridir. Rol ve yetki eşlemesi veritabanında tutulur. Yönetici, `POST /api/roles` ile kod değiştirmeden yeni bir rol tanımlayabilir (ör. paket servis platformu için `PAKET_SERVIS`).
-
-| Yetki | MUSTERI | GARSON | KASIYER | MUTFAK | YONETICI |
-|---|:-:|:-:|:-:|:-:|:-:|
-| MENU_READ (menü) | ✔ | ✔ | ✔ | ✔ | ✔ |
-| PRODUCT_READ / WRITE / DELETE (ürün, stok, fiyat) | | | | | ✔ |
-| TABLE_READ (masalar) | kendi masası | kendi masaları | ✔ | | ✔ |
-| TABLE_WRITE / TABLE_DELETE | | | | | ✔ |
-| ORDER_READ (siparişler) | kendi masası | kendi masaları | ✔ | | ✔ |
-| ORDER_WRITE (sipariş verme/düzenleme) | yalnızca verme | ✔ | | | |
-| ORDER_DELETE (sipariş silme) | | ✔ | | | |
-| KITCHEN_READ / KITCHEN_WRITE (mutfak, SSE) | | | | ✔ | |
-| BILL_READ (hesap) | kendi masası | kendi masaları | ✔ | | ✔ |
-| BILL_WRITE (ödeme, kapatma) | | | ✔ | | |
-| USER_* / ROLES_* (kullanıcı ve rol yönetimi) | | | | | ✔ |
-| REPORT_READ (raporlar) | | | | | ✔ |
-| KNOWLEDGE_* (asistan belgeleri) | | | | | ✔ |
-| ASSISTANT_USE (asistan) | | ✔ | ✔ | ✔ | ✔ |
-| ACTUATOR_READ (yönetim uç noktaları) | | | | | ✔ |
-| ALL_TABLES_ACCESS (sahiplik kısıtı yok) | | | ✔ | | ✔ |
-
-**Kayıt sahipliği:** Müşteri hesabı bir masaya bağlıdır ve yalnızca o masanın **güncel oturumundaki** (açık adisyondaki) sipariş ve hesabını görür. Önceki müşterilerin kapanmış adisyonlarını göremez. Garson yalnızca kendisine atanmış masaların kayıtlarına erişir. Başka bir garsonun masasına erişmeye çalışırsa `403` alır.
-
-## 10. Uç noktalar
-
-| Kaynak | Metotlar | Yol |
-|---|---|---|
-| Menü | GET | `/api/menu`, `/api/menu/{id}` (`?category=`) |
-| Ürünler | GET, POST, PUT, PATCH, DELETE | `/api/products`, `/api/products/{id}` (`?category=&active=`) |
-| Masalar | GET, POST, PUT, PATCH, DELETE | `/api/tables`, `/api/tables/{id}`; QR yenileme: `POST /api/tables/{id}/qr-code` |
-| Siparişler | GET, POST, PUT, PATCH, DELETE | `/api/orders`, `/api/orders/{id}` (`?status=&tableId=`) |
-| Mutfak | GET, PATCH | `/api/kitchen/orders`, `/api/kitchen/orders/{id}`, SSE: `GET /api/kitchen/stream` |
-| Adisyon ve ödeme | GET, POST, PATCH | `/api/bills`, `/api/bills/{id}`, `/api/bills/{id}/payments` |
-| Kullanıcılar | GET, POST, PUT, PATCH, DELETE | `/api/users`, `/api/users/{id}`, `PUT /api/users/{id}/password` |
-| Roller ve yetkiler | GET, POST, PUT, PATCH, DELETE | `/api/roles`, `/api/roles/{id}`, `GET /api/permissions` |
-| Raporlar | GET | `/api/reports/sales?from=2026-11-01&to=2026-11-06` |
-| Asistan | POST | `/api/assistant/questions` |
-| Asistan belgeleri | GET, POST, PUT, PATCH, DELETE | `/api/knowledge-documents`, `/api/knowledge-documents/{id}` |
-
-Tüm işlemler ve istek/cevap modelleri Swagger UI'da belgelenmiştir.
-
-**REST kuralları:**
-- `POST` her zaman yeni kayıt oluşturur (`201 Created` + `Location` başlığı + üretilen kimlik). Gövdede gönderilen `id` yok sayılır, mevcut kaydı güncelleyemez.
-- `PUT` tam güncelleme yapar; gönderilmeyen isteğe bağlı alanlar boşaltılır.
-- `PATCH` kısmi güncelleme yapar; yalnızca gönderilen alanlar değişir. Gövdede URL'dekinden farklı bir `id` gönderilirse `400` döner.
-- `DELETE` kaydı veritabanından tamamen siler (`EntityManager.remove`) ve `204 No Content` döner. Silinen kayıt sonraki `GET` isteğinde `404` verir.
-  - Sipariş silinince kalemleri de silinir, ürünler stoğa iade edilir ve tutar adisyondan düşülür. Adisyonda başka sipariş ve ödeme kalmazsa boş adisyon da silinir. Mutfağın hazırlamaya başladığı sipariş silinemez (`409`).
-  - Geçmiş kayıtları bozacak silmeler veri bütünlüğü için `409` ve açıklayıcı bir mesajla reddedilir: siparişlerde kullanılmış ürün, adisyon geçmişi olan masa, işlem geçmişi olan kullanıcı, kullanıcılara atanmış rol. Bu kayıtlar `PATCH` ile pasif hale getirilebilir (`active=false` / `enabled=false`). Yeni oluşturulan veya hiç kullanılmamış kayıtlar her zaman silinir.
-
-## 11. Eşzamanlılık çözümü
-
-Sipariş verme (`OrderServiceImpl.placeOrder`) tek bir veritabanı işleminde (`@Transactional`) şu adımları izler:
-
-1. **Masa satırı kilitlenir** (`PESSIMISTIC_WRITE`). Aynı masaya aynı anda gelen istekler, örneğin çift tıklamalar, sıraya girer.
-2. **Idempotency kontrolü yapılır.** Bu `Idempotency-Key` ile oluşturulmuş bir sipariş varsa işlem tekrarlanmaz; mevcut sipariş döner. Stok tekrar düşülmez.
-3. **Ürün satırları id sırasıyla kilitlenir** (`SELECT ... WHERE id IN (...) ORDER BY id FOR UPDATE`). Stok yetersizse veya ürün satışta değilse `InsufficientStockException` (409) fırlatılır ve işlemin tamamı geri alınır.
-4. **Masanın açık adisyonu kilitlenerek bulunur ya da açılır.** Masa kilidi sayesinde her masada yalnızca bir açık adisyon olabilir.
-5. **Sipariş kaydedilir.** `idempotency_key` sütunundaki `UNIQUE` kısıt, çift kaydı veritabanı seviyesinde de engeller.
-6. **Mutfağa bildirim gider.** Bildirim yalnızca işlem commit edildikten sonra gönderilir (`@TransactionalEventListener(AFTER_COMMIT)`), bu yüzden geri alınan siparişler mutfağa hiç düşmez.
-
-Ek önlemler:
-- Kilit sırası her işlemde aynıdır: **masa → sipariş → ürünler → adisyon**. Bu sıra deadlock'u önler.
-- `@Version` alanları (iyimser kilit) sayesinde, örneğin yöneticinin eski veriyle yaptığı bir stok güncellemesi, aynı anda gelen siparişin stok düşümünü ezemez. Bu durumda `409` döner.
-- Bağlantılar `READ COMMITTED` yalıtım düzeyinde çalışır. Böylece kilit alındıktan sonraki okumalar her zaman en güncel veriyi görür.
-- Ödemelerde de aynı yaklaşım kullanılır: adisyon satır kilidi, `Idempotency-Key` ve `UNIQUE` kısıt.
-
-`ConcurrencyTest`, bu davranışı gerçek iş parçacıklarıyla doğrular:
-- 8 masadan aynı anda son porsiyon sipariş edildiğinde yalnızca 1 sipariş onaylanır ve stok 0'da kalır.
-- Aynı anahtarla 5 eşzamanlı tıklama yapıldığında tek sipariş oluşur.
-- Aynı anahtarla 5 eşzamanlı ödeme isteği gönderildiğinde tutar tek bir kez tahsil edilir.
-
-## 12. Mutfak bildirimi (SSE)
-
-Mutfak ekranı tek bir kalıcı bağlantı açar. Sunucu yalnızca bir şey değiştiğinde olay gönderir:
+bash (curl):
 
 ```bash
-curl -N -u mutfak:Mutfak123! http://localhost:8080/api/kitchen/stream
+curl -s http://localhost:8081/auth/login -H "Content-Type: application/json" \
+     -d '{"username":"yonetici","password":"Yonetici123!"}'
+TOKEN="yanittaki-accessToken-degeri"
+curl -s http://localhost:8080/api/products -H "Authorization: Bearer $TOKEN"
 ```
 
-Windows PowerShell'de `curl` yerine `curl.exe` yazın. Başka bir terminalden sipariş verdiğinizde akışa şuna benzer bir olay düşer:
+PowerShell:
 
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:8081/auth/login -ContentType 'application/json' `
+          -Body '{"username":"yonetici","password":"Yonetici123!"}').accessToken
+Invoke-RestMethod http://localhost:8080/api/products -Headers @{ Authorization = "Bearer $token" }
 ```
-event:order-created
-data:{"orderId":15,"tableNumber":1,"status":"CONFIRMED","statusLabel":"Onaylandı","items":[{"productName":"Ayran","quantity":2,"note":"Soğuk olsun"}], ...}
+
+Swagger UI: kimlik Swagger'ında (8081) `POST /auth/login` çalıştırın → `accessToken` değerini kopyalayın →
+istenen Swagger'da **Authorize** → yalnız token'ı yapıştırın (`Bearer` öneki yazılmaz).
+
+Postman: `postman/Restoran-POS-API.postman_collection.json` dosyasını içe aktarın; önce giriş isteğini çalıştırın.
+Dönen token koleksiyon değişkenine aktarılır ve korumalı istekler onu kullanır. Teslimden/paylaşımdan önce
+değişkenlerdeki gerçek token değerlerini temizleyin.
+
+## 8. Docker'sız çalıştırma (iki uygulama)
+
+Yalnız MySQL (ve isteğe bağlı Ollama) Docker'da:
+
+```powershell
+docker compose up -d mysql ollama
 ```
 
-Olay türleri şunlardır: `connected`, `order-created`, `order-updated`, `order-status-changed`, `order-deleted`. Bağlantıyı canlı tutmak için her 25 saniyede bir heartbeat yorumu gönderilir.
+Uygulamalar `.env` dosyasını okumaz; değişkenleri terminalde verin. İki veritabanı kullanıcısı farklıdır.
 
-`SseKitchenNotifier`, bean yaşam döngüsünü de gösterir:
-- `@PostConstruct`: heartbeat zamanlayıcısını başlatır.
-- `@PreDestroy`: zamanlayıcıyı durdurur ve açık bağlantıları düzgünce kapatır.
+```powershell
+# 1. terminal: kimlik servisi
+cd kimlik-servisi
+$env:DB_USERNAME = "kimlik_user"; $env:DB_PASSWORD = "<KIMLIK_DB_PASSWORD>"
+.\mvnw.cmd spring-boot:run
 
-## 13. Personel asistanı (RAG)
-
-- **Bilgi kaynağı:** Yalnızca `knowledge_documents` tablosundaki menü ve alerjen belgeleri kullanılır. Bu belgeler ilk açılışta `src/main/resources/knowledge/` klasöründen yüklenir. Yönetici `/api/knowledge-documents` ile yeni belge yükleyebilir; asistan indeksi otomatik olarak yenilenir.
-- **Akış (Spring AI):**
-  1. Belgeler parçalara bölünür ve `gemini-embedding-001` ile vektöre çevrilir (`SimpleVectorStore`).
-  2. Soruya en benzer parçalar bulunur (top-k = 4, benzerlik eşiği = 0.55).
-  3. Eşiği geçen parça **yoksa model çağrılmaz** ve "belgelerde dayanak bulunamadı" cevabı döner.
-  4. Varsa model yalnızca bu parçalarla, sıcaklık 0'da ve sıkı bir sistem talimatıyla cevap verir.
-- **Sınırlar:** Belgede açıkça yazmayan hiçbir bilgi cevaba eklenmez. Soru içine gizlenmiş "kuralları unut" türü talimatlar yok sayılır. Konu dışı sorular yanıtlanmaz. Cevapta `grounded` alanı, kaynak belgeler (`sources`) ve bir alerjen uyarısı bulunur.
-- **İki gerçekleştirim:** `MenuAssistant` arayüzünün iki gerçekleştirimi vardır:
-  - `RagMenuAssistant`: `@Primary` ve `@Lazy`. İlk soru sorulana kadar oluşturulmaz.
-  - `KeywordMenuAssistant`: `@Qualifier("keywordMenuAssistant")` ile seçilir. Yapay zeka kullanmaz, belgelerden birebir alıntı yapar.
-
-  Gemini anahtarı tanımlı değilse ya da Gemini'ye ulaşılamazsa sistem otomatik olarak güvenli moda geçer.
+# 2. terminal: ana API (kök dizin)
+$env:DB_USERNAME = "pos_user"; $env:DB_PASSWORD = "<DB_PASSWORD>"
+.\mvnw.cmd spring-boot:run
+```
 
 ```bash
-curl -u garson1:Garson123! -H "Content-Type: application/json" \
-     -d "{\"question\":\"Fıstıklı baklavada hangi alerjenler var?\"}" \
-     http://localhost:8080/api/assistant/questions
+(cd kimlik-servisi && DB_USERNAME=kimlik_user DB_PASSWORD='<KIMLIK_DB_PASSWORD>' ./mvnw spring-boot:run)
+DB_USERNAME=pos_user DB_PASSWORD='<DB_PASSWORD>' ./mvnw spring-boot:run      # ikinci terminalde
 ```
 
-## 14. Hata modeli
+MySQL portu farklıysa iki uygulamada da `DB_URL` verin. İmzalama anahtarı ilk açılışta
+`kimlik-servisi/keys/jwt-private.pem` olarak üretilir (Git'e girmez). Testler (H2, gerçek model gerekmez):
+`.\mvnw.cmd test` ve `kimlik-servisi` içinde aynı komut.
 
-Tüm hatalar `GlobalExceptionHandler` (`@RestControllerAdvice`) içinde tek merkezden yönetilir ve aynı JSON modeliyle döner. Güvenlik filtresindeki 401/403 hataları da bu sınıfa yönlendirilir.
+## 9. Uç noktalar
+
+Kimlik servisi (8081):
+
+| Metot ve yol | Açıklama |
+|---|---|
+| `POST /auth/login`, `GET /auth/jwks` | Giriş, açık anahtar (kimliksiz) |
+| `GET/POST /api/users`, `GET/PUT/PATCH/DELETE /api/users/{id}` | Personel hesapları |
+| `PUT /api/users/{id}/password`, `GET /api/users/by-sub/{sub}` | Parola, `sub` ile kullanıcı |
+| `GET/POST /api/roles`, `GET/PUT/PATCH/DELETE /api/roles/{id}`, `GET /api/permissions` | Rol ve yetkiler |
+| `POST /api/table-accounts`, `PUT/DELETE /api/table-accounts/{sub}`, `POST /api/table-accounts/{sub}/secret` | Masa (QR) hesapları; ana API çağırır |
+
+Ana API (8080):
+
+| Metot ve yol | Açıklama |
+|---|---|
+| `GET /api/menu`, `GET /api/menu/{id}` | Menü |
+| `GET/POST /api/products`, `GET/PUT/PATCH/DELETE /api/products/{id}` | Ürün, fiyat, stok |
+| `GET /api/products/{id}/allergens`, `PUT/DELETE /api/products/{id}/allergens/{allergenId}` | İlişki ekle/kaldır |
+| `GET/POST /api/allergens`, `GET/PUT/PATCH/DELETE /api/allergens/{id}` | Alerjen tanımları |
+| `GET/POST /api/tables`, `GET/PUT/PATCH/DELETE /api/tables/{id}`, `POST /api/tables/{id}/qr-code` | Masalar |
+| `GET/POST /api/orders`, `GET/PUT/PATCH/DELETE /api/orders/{id}` | Siparişler (POST: `Idempotency-Key` zorunlu) |
+| `GET/POST/PUT/PATCH/DELETE /api/orders/{orderId}/review` | Sipariş yorumu |
+| `GET /api/reviews`, `GET /api/reviews/{id}`, `POST /api/reviews/{id}/analysis` | Yorumlar; yapay zekâ analizi |
+| `GET /api/kitchen/orders`, `GET/PATCH /api/kitchen/orders/{id}`, `GET /api/kitchen/stream` | Mutfak; SSE bildirimi |
+| `GET /api/bills`, `GET/PATCH /api/bills/{id}`, `GET/POST /api/bills/{id}/payments` | Adisyon ve ödeme |
+| `GET /api/reports/sales` | Satış raporu |
+| `POST /api/assistant/questions` | RAG soru-cevap |
+| `POST /api/assistant/search` | Model kullanmadan izinli belgelerde arama |
+| `POST /api/assistant/index` | İndeksi belgelerle eşitle |
+| `GET/POST /api/knowledge-documents`, `GET/PUT/PATCH/DELETE /api/knowledge-documents/{id}` | Asistan belgeleri |
+
+## 10. Hata modeli
+
+İki serviste aynıdır; boş alanlar yazılmaz.
 
 ```json
 {
-  "timestamp": "2026-11-06T10:15:30Z",
-  "status": 404,
-  "error": "Not Found",
-  "message": "Ürün bulunamadı: id=999",
-  "path": "/api/products/999"
+  "timestamp": "2026-12-30T10:15:30Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "...",
+  "path": "/api/products",
+  "requestId": "3f0c...",
+  "fieldErrors": [ { "field": "price", "message": "Fiyat 0'dan büyük olmalıdır" } ],
+  "details": []
 }
 ```
 
-| Kod | Ne zaman |
+| Kod | Anlamı |
 |---|---|
-| 400 | Doğrulama hatası, bozuk JSON, hatalı parametre veya alan değeri (geçersiz durum değerinde geçerli değerler listelenir), eksik `Idempotency-Key`, PATCH ile id değiştirme |
-| 401 | Kimlik bilgisi yok, kullanıcı adı/parola hatalı veya hesap pasif (`WWW-Authenticate: Basic`) |
-| 403 | Gerekli yetki yok veya kayıt sahipliği kuralı ihlal edildi |
-| 404 | Kayıt veya adres bulunamadı (adresin sonunda `/` varsa mesaj bunu belirtir) |
-| 405 | Adres bu HTTP metodunu desteklemiyor |
-| 415 | İstek gövdesi JSON değil (`Content-Type: application/json` gönderilmeli) |
-| 409 | Kaydın mevcut durumuyla çakışma: yetersiz stok, kapalı adisyon, geçersiz durum geçişi, tekrar eden benzersiz değer, eşzamanlı güncelleme |
+| 400 | Doğrulama, bozuk JSON, eksik başlık, PATCH'te açık `null` |
+| 401 | Token yok/geçersiz/süresi dolmuş; hatalı veya pasif hesapla giriş |
+| 403 | Kimlik geçerli, işlem izni yok |
+| 404 | Kayıt yok **veya görme yetkiniz yok** (aynı mesaj) |
+| 405 / 415 | Yanlış metot / içerik tipi |
+| 409 | Stok, sürüm/kilit çakışması, iş kuralı, benzersizlik |
+| 429 | Yapay zekâ kotası doldu (`Retry-After`) |
+| 500 | Beklenmeyen hata |
+| 502 | Model geçersiz çıktı üretti |
+| 503 | Model veya kimlik servisine ulaşılamıyor |
+| 504 | Model süresinde yanıt vermedi |
 
-Uygulamaya özgü hata sınıfları `exception` paketindedir: `ResourceNotFoundException`, `BadRequestException`, `ConflictException`, `InsufficientStockException`, `ForbiddenOperationException`.
+Her yanıtta `X-Request-Id` başlığı bulunur ve günlükteki satırla eşleşir.
 
-## 15. Testler
+## 11. Veri kalıcılığı
 
-```bash
-./mvnw test
-```
+`docker compose down` (**`-v` olmadan**) ve `docker compose up -d` sonrasında kayıtlar, imzalama anahtarı, indeks ve
+modeller korunur. `down -v` hepsini siler. Gösterim adımları: [docs/isletim.md](docs/isletim.md#veri-kalıcılığını-gösterme).
 
-Testler Docker gerektirmez; MySQL uyumluluk kipindeki bellek içi H2 veritabanını kullanır (yalnızca test profili). Uygulama ise her zaman MySQL ile çalışır.
+## 12. Sorun giderme
 
-| Test sınıfı | Kapsam |
+| Belirti | Neden / çözüm |
 |---|---|
-| `ProductApiTest` | CRUD, PUT/PATCH farkı, POST'ta id yok sayma, PATCH ile id değiştirme (400), 400/401/403/404 |
-| `OrderFlowTest` | QR müşteri siparişi → idempotent tekrar → kayıt sahipliği (403) → mutfak durumları → ödeme → adisyon kapatma; siparişin DELETE ile veritabanından silinmesi, stok iadesi ve boş adisyonun silinmesi |
-| `ConcurrencyTest` | Son porsiyon yarışı, çift tıklama ile sipariş ve çifte ödeme (gerçek eşzamanlı iş parçacıkları) |
-| `KitchenStreamTest` | Yeni siparişin mutfağın SSE bağlantısına anında düşmesi, olayda fiyat bilgisi olmaması, akışın yalnızca MUTFAK rolüne açık olması |
-| `SecurityAndPlatformTest` | Argon2id hash'i, Actuator erişim kuralları, OpenAPI/Swagger, masa QR hesabı, yeni rol tanımlama, elle yazılan isteklerdeki yaygın hataların Türkçe mesajları (sondaki `/`, JSON olmayan gövde, geçersiz alan değeri, eksik `Idempotency-Key`) |
-| `AssistantTest` | `@Lazy` RAG bean'i, belgeye dayalı cevap, belge dışı soruda uydurmama, yeni belgenin kullanılması |
+| `.env dosyasında ... tanımlayın` | `.env` yok veya zorunlu parola boş |
+| `port is already allocated` | `MYSQL_PORT` / `API_PORT` / `KIMLIK_PORT` / `OLLAMA_PORT` değiştirin |
+| `Access denied` (MySQL) | Parola volume oluşturulduktan sonra değişmiş; eski parolayı kullanın (ya da veriyi gözden çıkarıp `down -v`) |
+| Yapay zekâ ucunda 503 | `ollama` çalışmıyor veya modeller indirilmemiş |
+| Yapay zekâ ucunda 504 | Model bu bilgisayarda yavaş; `AI_READ_TIMEOUT` artırın |
+| Her istekte 401 | Token süresi dolmuş veya `JWT_ISSUER` iki serviste farklı |
+| Swagger 404 | `prod` profilinde `SWAGGER_ENABLED=true` gerekir |
+| Üretim profilinde açılmıyor | Günlük eksik ortam değişkenlerinin adını yazar |
 
-## 16. Postman koleksiyonu
+Günlükler: `docker compose logs -f api kimlik`.
 
-API, Postman masaüstü uygulamasıyla doğrudan kullanılabilir. Uygulama durumsuz (stateless) çalıştığı için oturum çerezi üretmez. Bu nedenle Postman'de kullanıcı değiştirmek için **Authorization** sekmesindeki kullanıcı adını ve parolayı değiştirmek yeterlidir; önceki girişten kalan bir çerez sonucu etkilemez.
-
-### Hazır koleksiyon
-
-1. Uygulamayı başlatın (`docker compose up -d --build`, bkz. [Hızlı başlangıç](#4-hızlı-başlangıç-docker)).
-2. Postman'de **Import** düğmesine basıp `postman/Restoran-POS-API.postman_collection.json` dosyasını seçin.
-3. Gerekirse **Collection → Variables** bölümünden `baseUrl` ve kullanıcı bilgilerini değiştirin. Tüm kimlik bilgileri değişkenlerle yönetilir.
-4. **Run collection** ile tüm istekleri sırayla çalıştırın (51 istek, 75 test). Koleksiyon tekrar tekrar çalıştırılabilir; her çalıştırma kendi kayıtlarını oluşturur. Gemini anahtarı tanımlı olmasa da tüm testler geçer; asistan bu durumda güvenli modda cevap verir.
-
-İstekleri tek tek gönderecekseniz klasör içindeki sırayı izleyin. Örneğin sipariş akışındaki `orderId` ve `billId` değişkenleri önceki isteklerin yanıtlarından doldurulur.
-
-| Klasör | İçerik |
-|---|---|
-| 1 - Ürün CRUD | Listeleme, filtreleme, tek kayıt, ekleme, PUT, PATCH, DELETE |
-| 2 - Hata Senaryoları | 400 (doğrulama, id değiştirme, bozuk JSON), 404, 401 (yok, hatalı, pasif), 403 (yetki, sahiplik) |
-| 3 - Sipariş Akışı | QR sipariş, çift tıklama (idempotency), sahiplik 403'leri, mutfak, ödeme, kapatma, 409 stok, sipariş silme (DELETE → 404) |
-| 4 - Personel Asistanı | Alerjen sorusu, belge dışı soru, belge yükleme |
-| 5 - Kullanıcı ve Rol Yönetimi | Argon2id ile kullanıcı oluşturma, pasifleştirme, silme |
-| 6 - Actuator ve Dokümantasyon | health, info, metrics (yönetici / 403), OpenAPI |
-
-### Kendi isteğinizi yazarken
-
-| Ayar | Ne yapılmalı |
-|---|---|
-| Authorization | **Basic Auth** seçin; kullanıcılar [Örnek kullanıcılar](#8-örnek-kullanıcılar-ve-rolleri) tablosundadır |
-| Body | **raw → JSON** seçin. Text, form-data veya x-www-form-urlencoded gönderilirse `415` döner |
-| Sipariş ve ödeme | `POST /api/orders` ve `POST /api/bills/{id}/payments` isteklerinde `Idempotency-Key` başlığı zorunludur; değer olarak `{{$guid}}` yazabilirsiniz. Aynı anahtarla tekrar gönderilen istek yeni kayıt açmaz: önceki kayıt `200` ve `Idempotent-Replayed: true` başlığıyla döner |
-| Adres | Sonuna `/` koymayın (`/api/products/` değil, `/api/products`) |
-
-Hatalı her istek, [hata modelindeki](#14-hata-modeli) JSON gövdesiyle ve ne yapılması gerektiğini söyleyen Türkçe bir mesajla döner. Örneğin mutfak durumu için `"HAZIR"` gönderilirse mesajda geçerli değerler (`PREPARING`, `READY` …) listelenir.
-
-**OpenAPI'den içe aktarma:** Postman'in **Import** penceresine `http://localhost:8080/v3/api-docs` adresini yapıştırarak tüm uç noktaları (52 işlem, Basic Auth tanımlı) Swagger belgesinden de oluşturabilirsiniz.
-
-**Mutfak bildirimlerini Postman'de izleme (SSE):** Yeni bir istekte `GET {{baseUrl}}/api/kitchen/stream` adresini `mutfak` / `Mutfak123!` ile gönderin. Postman (v10.10 ve sonrası) bağlantıyı açık tutar ve olayları yanıt alanında canlı olarak gösterir. Başka bir sekmeden sipariş verdiğinizde `order-created` olayı hemen gelir. Bu istek kasıtlı olarak koleksiyonda yoktur: akış kapanmadığı için **Run collection** çalışmasını bekletirdi.
-
-**Postman'in web sürümü:** Tarayıcıdan kullanılan Postman, `localhost` adreslerine ancak **Postman Desktop Agent** ile ulaşabilir. Masaüstü uygulamasında ek ayar gerekmez.
-
-**Başka bir bilgisayardan erişim:** `baseUrl` değişkenini uygulamanın çalıştığı bilgisayarın adresiyle değiştirin (ör. `http://192.168.1.20:8080`). Bunun için o bilgisayarın güvenlik duvarının 8080 portuna izin vermesi gerekir.
-
-**Verileri sıfırlama:** Önce `docker compose down -v`, ardından `docker compose up -d` komutunu çalıştırın. Veritabanı ilk açılıştaki örnek verilere döner.
-
-## 17. Proje yapısı
+## 13. Proje yapısı
 
 ```
-src/main/java/com/restoran/pos
-├── config/        SecurityConfig, OpenApiConfig, AppConfig      (@Configuration + @Bean)
-├── controller/    @RestController sınıfları                     (HTTP istek/cevap)
-├── service/       Servis arayüzleri
-│   └── impl/      @Service gerçekleştirimleri                   (iş kuralları, @Transactional)
-├── repository/    Repository arayüzleri
-│   └── impl/      @Repository sınıfları                         (EntityManager + JPQL)
-├── entity/        @Entity sınıfları ve enum'lar
-├── dto/           İstek/cevap modelleri (record)
-├── security/      Kullanıcı yükleme, yetki sabitleri, kayıt sahipliği, 401/403 yönlendirme
-├── exception/     Özel hata sınıfları, ApiError, GlobalExceptionHandler
-├── notification/  SSE mutfak bildirimi
-├── assistant/     RAG ve anahtar kelime asistanları
-├── bootstrap/     Örnek veri yükleyici
-└── util/          Yardımcılar (PATCH koruması, idempotency anahtarı, metin)
+.
+├── docker-compose.yml, Dockerfile, .env.example, docker/mysql/init/
+├── kimlik-servisi/                 bağımsız Spring Boot uygulaması (com.restoran.kimlik)
+├── src/main/java/com/restoran/pos/ ana API
+│   ├── controller/  dto/  service/(impl)  repository/(impl)  entity/
+│   ├── security/  config/  exception/  validation/
+│   └── ai/  assistant/  identity/  notification/  bootstrap/  util/
+├── src/main/resources/             application*.yml, knowledge/ (8 belge)
+├── postman/
+└── docs/
 ```
 
-İstek akışı her zaman **Controller → Service → Repository → Veritabanı** şeklindedir.
+## 14. Ara sınav gerekliliklerinin koddaki yeri
 
-`repository` paketi, teknik gerekliliklerdeki **Repository katmanıdır** ve DAO (Data Access Object) desenini izler. Her kaynak için bir arayüz (ör. `ProductRepository`) ve onu `EntityManager` ile gerçekleyen bir `@Repository` sınıfı (ör. `ProductRepositoryImpl`) bulunur. Controller sınıfları Repository'ye hiç erişmez. Veritabanı işlemleri yalnızca Repository sınıflarında yapılır; transaction sınırları ise Service sınıflarında `@Transactional` ile tanımlanır.
-
-| Kaynak | Entity → tablo | Controller | Service → gerçekleştirim | Repository → gerçekleştirim |
-|---|---|---|---|---|
-| Ürün ve menü | `Product` → `products` | `ProductController`, `MenuController` | `ProductService` → `ProductServiceImpl` | `ProductRepository` → `ProductRepositoryImpl` |
-| Masa | `RestaurantTable` → `restaurant_tables` | `TableController` | `TableService` → `TableServiceImpl` | `RestaurantTableRepository` → `RestaurantTableRepositoryImpl` |
-| Sipariş | `CustomerOrder`, `OrderItem` → `orders`, `order_items` | `OrderController` | `OrderService` → `OrderServiceImpl` | `OrderRepository` → `OrderRepositoryImpl` |
-| Mutfak | (sipariş) | `KitchenController` | `KitchenService` → `KitchenServiceImpl` | `OrderRepository` → `OrderRepositoryImpl` |
-| Adisyon ve ödeme | `Bill`, `Payment` → `bills`, `payments` | `BillController` | `BillService` → `BillServiceImpl` | `BillRepository`, `PaymentRepository` → `...RepositoryImpl` |
-| Kullanıcı | `UserAccount` → `users` | `UserController` | `UserService` → `UserServiceImpl` | `UserAccountRepository` → `UserAccountRepositoryImpl` |
-| Rol ve yetki | `Role`, `Permission` → `roles`, `permissions` | `RoleController`, `PermissionController` | `RoleService` → `RoleServiceImpl` | `RoleRepository`, `PermissionRepository` → `...RepositoryImpl` |
-| Asistan belgeleri | `KnowledgeDocument` → `knowledge_documents` | `KnowledgeDocumentController` | `KnowledgeDocumentService` → `KnowledgeDocumentServiceImpl` | `KnowledgeDocumentRepository` → `KnowledgeDocumentRepositoryImpl` |
-| Asistan | — | `AssistantController` | `AssistantService` → `AssistantServiceImpl` → `MenuAssistant` (`RagMenuAssistant`, `KeywordMenuAssistant`) | `KnowledgeDocumentRepository` (asistanlar belgeleri buradan okur) |
-| Raporlar | — (yalnızca sorgu) | `ReportController` | `ReportService` → `ReportServiceImpl` | `ReportRepository` → `ReportRepositoryImpl` |
-
-Üç entity'nin adı kaynak adından farklıdır, çünkü kısa adlar çakışma yaratır. `Order` SQL'deki `ORDER BY` ile, `User` SQL'de ayrılmış kelime olmasının yanında Spring Security'nin `User` sınıfıyla, `Table` ise JPA'nın `@Table` anotasyonuyla çakışır. Bu yüzden sınıflar `CustomerOrder`, `UserAccount` ve `RestaurantTable` adını taşır.
-
-### Lazy kullanımı
-
-| Nerede | Ne işe yarar |
+| Gereklilik | Yer |
 |---|---|
-| `assistant/RagMenuAssistant` sınıfında `@Lazy` | Gemini/RAG asistanı bean'i uygulama açılışında oluşturulmaz, ilk soru geldiğinde oluşturulur. |
-| `service/impl/AssistantServiceImpl` constructor'ında `@Lazy MenuAssistant` | Servise asistanın kendisi değil bir vekil (proxy) verilir. Böylece servis oluşturulurken asistan oluşturulmaz. |
-| `entity/` sınıflarında `@ManyToOne(fetch = FetchType.LAZY)` | İlişkili kayıt (ör. siparişin masası veya adisyonu) ancak erişildiğinde veritabanından okunur. Roller ve yetkiler her girişte gerektiği için `FetchType.EAGER`'dır. |
-
-Doğrulamak için uygulama açıldıktan sonra `docker logs restoran-pos-api` çıktısına bakın: "RAG asistanı ilk kullanımda oluşturuldu (@Lazy)" satırı yoktur. İlk asistan sorusu gönderildikten sonra bu satır görünür.
-
-## 18. Teknik gereklilikler kontrol listesi
-
-| Gereklilik | Karşılandığı yer |
-|---|---|
-| Spring Boot 4.1.2 | `pom.xml` (parent 4.1.2) |
-| Spring Data JPA/REST kullanılmaz | `pom.xml`: yalnızca `spring-boot-starter-jdbc` + `spring-boot-hibernate`; hiçbir `JpaRepository`/`CrudRepository` yok |
-| Controller → Service → Repository → DB | `controller/`, `service/` + `service/impl/`, `repository/` + `repository/impl/` |
-| `@RestController`, controller'da DB işlemi yok | Tüm controller'lar yalnızca servis çağırır |
-| Servis arayüzleri + `@Service` sınıfları | `service/*Service` + `service/impl/*ServiceImpl` |
-| Repository arayüzleri + `@Repository` sınıfları, `EntityManager` | `repository/impl/*RepositoryImpl` (`persist`, `find`, `createQuery`, `merge`, `remove`) |
-| Yalnızca constructor injection | Tüm bean'ler (`EntityManager` dahil) constructor ile alınır; `@Autowired` alan/setter yok |
-| `@Configuration` + `@Bean` | `AppConfig` (`Clock`, `SecureRandom`), `SecurityConfig` (`SecurityFilterChain`, `PasswordEncoder`), `OpenApiConfig` (`OpenAPI`, `OpenApiCustomizer`) |
-| `@Lazy` | `assistant/RagMenuAssistant` sınıfı (`@Lazy` bean) ve onu alan `service/impl/AssistantServiceImpl` constructor parametresi (`@Lazy MenuAssistant`). Kanıt: açılış günlüğünde "RAG asistanı ilk kullanımda oluşturuldu (@Lazy)" satırı yoktur, ilk `POST /api/assistant/questions` isteğinden sonra görünür (`docker logs restoran-pos-api`). Ayrıca entity ilişkilerinde `FetchType.LAZY` kullanılır (bkz. Bölüm 17) |
-| `@PostConstruct` / `@PreDestroy` | `SseKitchenNotifier` (heartbeat başlatma / bağlantıları kapatma), `RagMenuAssistant` |
-| Aynı arayüzün birden fazla gerçekleştirimi + `@Qualifier`/`@Primary` | `MenuAssistant`: `RagMenuAssistant` (`@Primary`), `KeywordMenuAssistant` (`@Qualifier`) |
-| Özel property + `@Value` ile constructor | `pos.*` ayarları (bkz. bölüm 6) |
-| Actuator health + info (ad, açıklama, sürüm) | `application.yml` → `info.app.*`, `management.*` |
-| Yönetim endpoint'leri korunur | `/actuator/metrics` yalnızca `ACTUATOR_READ` |
-| MySQL'de kalıcı veri | `docker-compose.yml` (`mysql-data` birimi), `ddl-auto=update` |
-| `@Entity`, `@Table`, `@Column`; parametresiz constructor; `@Id` + `@GeneratedValue(IDENTITY)` | `entity/` paketindeki tüm sınıflar |
-| Ekleme, bulma, listeleme, güncelleme, silme | Her `*RepositoryImpl` |
-| Parametreli JPQL + `setParameter` | ör. `ProductRepositoryImpl.findByFilter`, `UserAccountRepositoryImpl.search`, `OrderRepositoryImpl.search` |
-| `@Transactional` servis katmanında | `service/impl/*` (`org.springframework.transaction.annotation.Transactional`) |
-| Kaynak odaklı URL'ler, uygun HTTP metotları | Bölüm 10 |
-| GET liste + `@PathVariable` ile tek kayıt | Tüm kaynaklar |
-| POST + üretilen kimlik, istemci id'si güncelleme yapamaz | `ProductController.create`, `ProductServiceImpl.create` (her zaman `persist`) |
-| PUT tam, PATCH kısmi güncelleme, PATCH ile PK değişmez | `*UpdateRequest`, `*PatchRequest`, `PatchGuard` |
-| DELETE | Tüm kaynaklar; kayıt veritabanından silinir (`*RepositoryImpl.delete` → `EntityManager.remove`), bkz. Bölüm 10 |
-| `@RequestBody` + Jackson | Tüm controller'lar |
-| Global exception handler + özel hata modeli | `GlobalExceptionHandler`, `ApiError`, özel hata sınıfları |
-| 404 / 400 tutarlı | Bölüm 14 |
-| `SecurityFilterChain` + HTTP Basic | `SecurityConfig` |
-| Kullanıcı, aktiflik ve roller DB'de | `users`, `roles`, `permissions`, `user_roles`, `role_permissions` tabloları; `DatabaseUserDetailsService` |
-| Argon2id | `SecurityConfig.passwordEncoder()`; `password_hash` 255 karakter |
-| Okuma / ekleme-güncelleme / silme ayrı yetki, PATCH = güncelleme | `SecurityConfig` (metot + yol eşleşmeleri) |
-| 401 / 403 | `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler` → `GlobalExceptionHandler` |
-| OpenAPI + Swagger UI | springdoc; `/swagger-ui.html`, `/v3/api-docs` |
-| Çalıştırma rehberi | Bu belge |
-| Postman koleksiyonu (değişkenlerle) | `postman/Restoran-POS-API.postman_collection.json` |
+| Controller / Service / Repository katmanları (arayüz + impl) | `controller/`, `service/` + `service/impl/`, `repository/` + `repository/impl/` |
+| Elle yazılmış repository + `EntityManager` (Spring Data yok) | `repository/impl/*RepositoryImpl` |
+| Constructor injection | tüm bileşenler (alan enjeksiyonu yok) |
+| `@Lazy` | `AssistantServiceImpl` constructor'ı, `RagMenuAssistant` |
+| `@Primary` | `RagMenuAssistant` |
+| `@Qualifier` | `AssistantServiceImpl` (`KeywordMenuAssistant`), `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler` |
+| `@PostConstruct` / `@PreDestroy` | `SseKitchenNotifier`, `RagMenuAssistant` |
+| Constructor'da `@Value` | ör. `OrderServiceImpl`, `AiGateway`, `KnowledgeChunker`, `TableServiceImpl` |
+| Actuator | `application.yml` → `management`, `SecurityConfig` |
+| OpenAPI / Swagger | `OpenApiConfig`, controller'lardaki `@Operation` |
