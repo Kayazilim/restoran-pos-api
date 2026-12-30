@@ -1,45 +1,155 @@
+# Kullanım:  cp .env.example .env  (değerleri değiştirin)  ->  docker compose up --build
+# Yapay zekâ modelleri (bir kez):  docker compose --profile modeller run --rm ollama-modeller
+name: restoran-pos-final
+
+x-gunluk: &gunluk
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mysql:
     image: mysql:8.4
-    container_name: restoran-pos-mysql
     restart: unless-stopped
+    logging: *gunluk
     environment:
-      MYSQL_DATABASE: restoran_pos
-      MYSQL_USER: ${DB_USERNAME:-pos_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-pos_pass}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_pass}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env dosyasında MYSQL_ROOT_PASSWORD tanımlayın}
+      DB_USERNAME: ${DB_USERNAME:-pos_user}
+      DB_PASSWORD: ${DB_PASSWORD:?.env dosyasında DB_PASSWORD tanımlayın}
+      KIMLIK_DB_USERNAME: ${KIMLIK_DB_USERNAME:-kimlik_user}
+      KIMLIK_DB_PASSWORD: ${KIMLIK_DB_PASSWORD:?.env dosyasında KIMLIK_DB_PASSWORD tanımlayın}
       TZ: UTC
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
-      # Veriler bu adlandırılmış birimde kalıcıdır; konteyner yeniden başlatılsa da silinmez.
       - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # İlk kurulumdaki geçici sunucu TCP dinlemez; bu yüzden init betikleri bitmeden "healthy" olmaz.
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$DB_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$DB_USERNAME" -e "SELECT 1" restoran_pos &&
+          MYSQL_PWD="$$KIMLIK_DB_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$KIMLIK_DB_USERNAME" -e "SELECT 1" restoran_kimlik
       interval: 5s
       timeout: 5s
       retries: 30
-      start_period: 20s
+      start_period: 60s
 
-  app:
-    build: .
-    image: restoran-pos-api:1.0.0
-    container_name: restoran-pos-api
+  kimlik:
+    build: ./kimlik-servisi
+    image: restoran-kimlik:final
     restart: unless-stopped
+    logging: *gunluk
     depends_on:
       mysql:
         condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/restoran_pos?allowPublicKeyRetrieval=true&useSSL=false&sessionVariables=innodb_lock_wait_timeout=5
-      DB_USERNAME: ${DB_USERNAME:-pos_user}
-      DB_PASSWORD: ${DB_PASSWORD:-pos_pass}
-      # Anahtar tanımlı değilse asistan, yalnızca belgelerden alıntı yapan güvenli modda çalışır.
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-tanimlanmadi}
-      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-flash-lite-latest}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      DB_URL: jdbc:mysql://mysql:3306/restoran_kimlik?allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: ${KIMLIK_DB_USERNAME:-kimlik_user}
+      DB_PASSWORD: ${KIMLIK_DB_PASSWORD:?.env dosyasında KIMLIK_DB_PASSWORD tanımlayın}
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
+      JWT_AUDIENCE: restoran-kimlik
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-15}
+      JWT_PRIVATE_KEY_PATH: /app/keys/jwt-private.pem
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       TZ: UTC
     ports:
-      - "8080:8080"
+      - "${KIMLIK_PORT:-8081}:8081"
+    volumes:
+      # Özel imzalama anahtarı YALNIZ bu serviste bağlıdır.
+      - kimlik-keys:/app/keys
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  api:
+    build: .
+    image: restoran-pos-api:final
+    restart: unless-stopped
+    logging: *gunluk
+    # Ollama bilerek depends_on'da değil: model katmanı olmadan da POS çalışır.
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kimlik:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      DB_URL: jdbc:mysql://mysql:3306/restoran_pos?allowPublicKeyRetrieval=true&useSSL=false&sessionVariables=innodb_lock_wait_timeout=5
+      DB_USERNAME: ${DB_USERNAME:-pos_user}
+      DB_PASSWORD: ${DB_PASSWORD:?.env dosyasında DB_PASSWORD tanımlayın}
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
+      JWT_AUDIENCE: restoran-pos-api
+      JWT_JWKS_URI: http://kimlik:8081/auth/jwks
+      IDENTITY_BASE_URL: http://kimlik:8081
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen3:1.7b}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+      AI_REQUESTS_PER_MINUTE: ${AI_REQUESTS_PER_MINUTE:-10}
+      AI_READ_TIMEOUT: ${AI_READ_TIMEOUT:-60s}
+      RAG_TOP_K: ${RAG_TOP_K:-5}
+      RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.4}
+      RAG_INDEX_PATH: /app/data/rag-index.json
+      POS_QR_BASE_URL: ${POS_QR_BASE_URL:-http://localhost:8080/qr}
+      TZ: UTC
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - rag-data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  ollama:
+    image: ollama/ollama:0.40.26
+    restart: unless-stopped
+    logging: *gunluk
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # Bir kerelik model indirme; "up" ile çalışmaz.
+  ollama-modeller:
+    image: ollama/ollama:0.40.26
+    profiles: ["modeller"]
+    restart: "no"
+    logging: *gunluk
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen3:1.7b}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['ollama pull "$$AI_CHAT_MODEL" && ollama pull "$$AI_EMBEDDING_MODEL"']
 
 volumes:
   mysql-data:
+    name: restoran-pos-final-mysql
+  kimlik-keys:
+  rag-data:
+  ollama-data:
+    name: restoran-pos-ollama

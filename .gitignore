@@ -13,6 +13,10 @@ bin/
 
 # Ortam ve gizli bilgiler
 .env
+.env.*
+!.env.example
+keys/
+*.pem
 *.log
 
 # İşletim sistemi

@@ -1,10 +1,11 @@
 spring:
   application:
     name: restoran-pos-api
+  profiles:
+    # Profil seçilmezse yerel geliştirme (application-dev.yml). Üretimde SPRING_PROFILES_ACTIVE=prod verilir.
+    default: dev
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/restoran_pos?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false&sessionVariables=innodb_lock_wait_timeout=5}
-    username: ${DB_USERNAME:pos_user}
-    password: ${DB_PASSWORD:pos_pass}
+    # Bağlantı bilgileri profil dosyalarındadır (dev: yerel varsayılanlar, prod: yalnız ortam değişkeni).
     hikari:
       # Satır kilidi alındıktan sonraki okumalar her zaman en güncel commit edilmiş veriyi görür.
       transaction-isolation: TRANSACTION_READ_COMMITTED
@@ -46,6 +47,18 @@ management:
     health:
       show-details: when-authorized
       roles: YONETICI
+      # /actuator/health/liveness ve /actuator/health/readiness
+      probes:
+        enabled: true
+      group:
+        # Canlılık yalnız sürecin durumudur: veritabanı kesintisinde konteyneri yeniden başlatmak bir şeyi düzeltmez.
+        liveness:
+          include: livenessState
+        # Veritabanı yoksa istek karşılanamaz. Ollama ve kimlik servisi bilerek DAHİL DEĞİL: model yokken
+        # menü/sipariş/hesap çalışmaya devam eder (yalnız yapay zekâ uçları 503 döner); token doğrulama da
+        # önbellekteki açık anahtarla sürer. Bunlar hazırlığı düşürseydi tek bir bağımlılık tüm POS'u durdururdu.
+        readiness:
+          include: readinessState,db
   info:
     env:
       enabled: true
@@ -108,6 +121,9 @@ pos:
     chunk-overlap: 80
 
 logging:
+  pattern:
+    # Her günlük satırında istek kimliği (X-Request-Id ile aynı değer)
+    level: "%5p [%X{requestId:-}]"
   level:
     com.restoran.pos: INFO
     # Ayrıştırma hatasında model yanıtının tamamını yazdığı için kapalı.

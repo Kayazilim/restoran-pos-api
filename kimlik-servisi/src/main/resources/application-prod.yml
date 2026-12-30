@@ -4,23 +4,24 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-
-server:
-  error:
-    include-message: never
-    include-stacktrace: never
-    include-binding-errors: never
-    include-exception: false
+  # Hata ayrıntısı istemciye verilmez (Spring Boot 4'te server.error.* yerine spring.web.error.*).
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+      include-binding-errors: never
+      include-exception: false
 
 kimlik:
   jwt:
     issuer: ${JWT_ISSUER}
 
+# Swagger varsayılan olarak kapalı; gösterim için SWAGGER_ENABLED=true ile açılır.
 springdoc:
   api-docs:
-    enabled: false
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
-    enabled: false
+    enabled: ${SWAGGER_ENABLED:false}
 
 management:
   endpoint:

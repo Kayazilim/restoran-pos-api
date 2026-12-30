@@ -1,0 +1,41 @@
+# Üretim: veritabanı, kimlik ve model adresleri için varsayılan YOK; hepsi ortam değişkeninden gelir.
+# DB_URL'ye sessionVariables=innodb_lock_wait_timeout=5 eklenmelidir (bkz. docker-compose.yml).
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL}
+  # Hata ayrıntısı istemciye verilmez.
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+      include-binding-errors: never
+      include-exception: false
+
+pos:
+  jwt:
+    issuer: ${JWT_ISSUER}
+    jwks-uri: ${JWT_JWKS_URI}
+  identity:
+    base-url: ${IDENTITY_BASE_URL}
+
+# Swagger varsayılan olarak kapalı; gösterim için SWAGGER_ENABLED=true ile açılır.
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    root: WARN
+    com.restoran.pos: INFO

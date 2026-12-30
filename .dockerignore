@@ -1,7 +1,16 @@
-target/
+# Ana API'nin derleme bağlamı: yalnız .mvn/, mvnw, pom.xml ve src/ gerekir.
+**/target/
 .git/
 .idea/
 .vscode/
 *.iml
-.env
+kimlik-servisi/
+docker/
+docs/
 postman/
+.postman/
+data/
+**/keys/
+**/*.pem
+**/.env*
+**/*.log

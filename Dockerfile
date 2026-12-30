@@ -13,7 +13,11 @@ RUN ./mvnw -B -q package -DskipTests
 # ---- 2. aşama: çalıştırma ----
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# curl: compose'taki HEALTHCHECK için
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system pos && useradd --system --gid pos --home /app pos
+# RAG vektör indeksi burada tutulur; volume bağlanınca da pos kullanıcısı yazabilsin.
+RUN mkdir -p /app/data && chown pos:pos /app/data
 
 COPY --from=build /workspace/target/restoran-pos-api-*.jar /app/app.jar
 
