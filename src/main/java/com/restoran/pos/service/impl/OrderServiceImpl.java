@@ -15,7 +15,6 @@ import com.restoran.pos.entity.OrderItem;
 import com.restoran.pos.entity.OrderStatus;
 import com.restoran.pos.entity.Product;
 import com.restoran.pos.entity.RestaurantTable;
-import com.restoran.pos.entity.UserAccount;
 import com.restoran.pos.exception.BadRequestException;
 import com.restoran.pos.exception.ConflictException;
 import com.restoran.pos.exception.ForbiddenOperationException;
@@ -28,15 +27,16 @@ import com.restoran.pos.repository.OrderRepository;
 import com.restoran.pos.repository.OrderSearchCriteria;
 import com.restoran.pos.repository.ProductRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
-import com.restoran.pos.repository.UserAccountRepository;
 import com.restoran.pos.security.AccessPolicy;
 import com.restoran.pos.security.CurrentUser;
+import com.restoran.pos.security.Permissions;
 import com.restoran.pos.service.OrderService;
 import com.restoran.pos.util.IdempotencyKeys;
 import com.restoran.pos.util.PatchGuard;
 import com.restoran.pos.util.Texts;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,7 +67,6 @@ public class OrderServiceImpl implements OrderService {
     private final ProductRepository productRepository;
     private final RestaurantTableRepository tableRepository;
     private final BillRepository billRepository;
-    private final UserAccountRepository userAccountRepository;
     private final AccessPolicy accessPolicy;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
@@ -77,7 +76,6 @@ public class OrderServiceImpl implements OrderService {
                             ProductRepository productRepository,
                             RestaurantTableRepository tableRepository,
                             BillRepository billRepository,
-                            UserAccountRepository userAccountRepository,
                             AccessPolicy accessPolicy,
                             ApplicationEventPublisher eventPublisher,
                             Clock clock,
@@ -86,13 +84,13 @@ public class OrderServiceImpl implements OrderService {
         this.productRepository = productRepository;
         this.tableRepository = tableRepository;
         this.billRepository = billRepository;
-        this.userAccountRepository = userAccountRepository;
         this.accessPolicy = accessPolicy;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.maxQuantityPerItem = maxQuantityPerItem;
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<OrderResponse> findAll(OrderStatus status, Long tableId, CurrentUser user) {
@@ -101,32 +99,31 @@ public class OrderServiceImpl implements OrderService {
         if (user.isTableBound()) {
             // Müşteri yalnızca kendi masasının güncel (açık adisyondaki) siparişlerini görür.
             if (tableId != null && !tableId.equals(user.tableId())) {
-                throw new ForbiddenOperationException("Yalnızca kendi masanızın siparişlerini görebilirsiniz.");
+                throw ResourceNotFoundException.of("Masa", tableId);
             }
             criteria = new OrderSearchCriteria(user.tableId(), null, statuses, true, false);
         } else if (accessPolicy.hasAllTablesAccess(user)) {
             criteria = new OrderSearchCriteria(tableId, null, statuses, false, false);
         } else {
-            // Garson yalnızca kendisine atanmış masaların siparişlerini görür.
+            // Garson kendi açtığı ve kendisine atanmış masaların siparişlerini görür (kısıt sorgudadır).
             if (tableId != null) {
                 accessPolicy.checkTableAccess(user, getTable(tableId));
             }
-            criteria = new OrderSearchCriteria(tableId, user.id(), statuses, false, false);
+            criteria = new OrderSearchCriteria(tableId, user.sub(), statuses, false, false);
         }
         return orderRepository.search(criteria).stream().map(OrderResponse::from).toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public OrderResponse findById(Long id, CurrentUser user) {
         CustomerOrder order = orderRepository.findById(id).orElseThrow(() -> ResourceNotFoundException.of("Sipariş", id));
-        accessPolicy.checkTableAccess(user, order.getTable());
-        if (user.isTableBound() && order.getBill().getStatus() != BillStatus.OPEN) {
-            throw new ForbiddenOperationException("Masanın önceki oturumlarına ait siparişlere erişemezsiniz.");
-        }
+        accessPolicy.checkOrderAccess(user, order);
         return OrderResponse.from(order);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_WRITE + "')")
     @Override
     @Transactional
     public OrderPlacementResult placeOrder(OrderCreateRequest request, String idempotencyKey, CurrentUser user) {
@@ -149,6 +146,10 @@ public class OrderServiceImpl implements OrderService {
             if (!existing.getTable().getId().equals(tableId)) {
                 throw new ConflictException("Bu Idempotency-Key başka bir masanın siparişi için kullanılmış.");
             }
+            // Tekrar isteği, kullanıcının göremeyeceği bir siparişin içeriğini sızdıramaz.
+            if (!accessPolicy.canAccessOrder(user, existing)) {
+                throw new ConflictException("Bu Idempotency-Key daha önce kullanılmış; yeni bir anahtar gönderin.");
+            }
             return new OrderPlacementResult(OrderResponse.from(existing), true);
         }
 
@@ -160,10 +161,9 @@ public class OrderServiceImpl implements OrderService {
                 .orElseGet(() -> billRepository.save(new Bill(table, Instant.now(clock))));
 
         // 5) Sipariş kaydedilir. idempotency_key üzerindeki UNIQUE kısıt, çift kaydı veritabanında da engeller.
-        UserAccount creator = userAccountRepository.findById(user.id())
-                .orElseThrow(() -> ResourceNotFoundException.of("Kullanıcı", user.id()));
         OrderChannel channel = user.isTableBound() ? OrderChannel.QR_MENU : OrderChannel.WAITER;
-        CustomerOrder order = new CustomerOrder(table, bill, creator, channel, Texts.trimToNull(request.note()), key);
+        CustomerOrder order = new CustomerOrder(table, bill, user.sub(), user.username(), channel,
+                Texts.trimToNull(request.note()), key);
         addItems(order, request.items(), products);
         orderRepository.save(order);
         adjustBillTotal(bill, order.getTotalAmount());
@@ -173,6 +173,7 @@ public class OrderServiceImpl implements OrderService {
         return new OrderPlacementResult(OrderResponse.from(order), false);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_WRITE + "')")
     @Override
     @Transactional
     public OrderResponse update(Long id, OrderUpdateRequest request, CurrentUser user) {
@@ -184,6 +185,7 @@ public class OrderServiceImpl implements OrderService {
         return OrderResponse.from(saved);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_WRITE + "')")
     @Override
     @Transactional
     public OrderResponse patch(Long id, OrderPatchRequest request, CurrentUser user) {
@@ -200,6 +202,7 @@ public class OrderServiceImpl implements OrderService {
         return OrderResponse.from(saved);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.ORDER_DELETE + "')")
     @Override
     @Transactional
     public void delete(Long id, CurrentUser user) {
@@ -227,13 +230,14 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", orderId));
         RestaurantTable table = tableRepository.findByIdForUpdate(tableId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Masa", tableId));
-        accessPolicy.checkTableAccess(user, table);
+        CustomerOrder order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", orderId));
+        // Önce sahiplik (yabancı kayıt 404), sonra işlem izni (müşteri kendi siparişinde 403).
+        accessPolicy.checkOrderAccess(user, order);
         if (user.isTableBound()) {
             throw new ForbiddenOperationException(
                     "Müşteri hesapları verilen siparişi değiştiremez veya silemez; lütfen garsonunuzdan yardım isteyin.");
         }
-        CustomerOrder order = orderRepository.findByIdForUpdate(orderId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", orderId));
         if (order.getStatus() != OrderStatus.CONFIRMED) {
             throw new ConflictException("Yalnızca 'Onaylandı' durumundaki (mutfağın henüz başlamadığı) siparişler "
                     + "değiştirilebilir veya silinebilir; siparişin durumu: " + order.getStatus().getLabel());
@@ -312,9 +316,9 @@ public class OrderServiceImpl implements OrderService {
 
     private Long resolveTargetTableId(Long requestedTableId, CurrentUser user) {
         if (user.isTableBound()) {
-            // Müşteri her zaman yalnızca kendi masasına sipariş verebilir.
+            // Müşteri her zaman yalnızca kendi masasına sipariş verebilir; başka masa "yok" sayılır.
             if (requestedTableId != null && !requestedTableId.equals(user.tableId())) {
-                throw new ForbiddenOperationException("Yalnızca kendi masanız için sipariş verebilirsiniz.");
+                throw ResourceNotFoundException.of("Masa", requestedTableId);
             }
             return user.tableId();
         }

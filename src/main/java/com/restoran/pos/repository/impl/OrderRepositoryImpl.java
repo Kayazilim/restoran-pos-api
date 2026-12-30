@@ -74,9 +74,9 @@ public class OrderRepositoryImpl implements OrderRepository {
             jpql.append(" AND t.id = :tableId");
             parameters.put("tableId", criteria.tableId());
         }
-        if (criteria.waiterId() != null) {
-            jpql.append(" AND t.waiter.id = :waiterId");
-            parameters.put("waiterId", criteria.waiterId());
+        if (criteria.visibleToSub() != null) {
+            jpql.append(" AND (o.ownerSub = :sub OR t.waiterSub = :sub)");
+            parameters.put("sub", criteria.visibleToSub());
         }
         if (criteria.statuses() != null && !criteria.statuses().isEmpty()) {
             jpql.append(" AND o.status IN :statuses");
@@ -111,13 +111,6 @@ public class OrderRepositoryImpl implements OrderRepository {
     public long countByBillId(Long billId) {
         return entityManager.createQuery("SELECT COUNT(o) FROM CustomerOrder o WHERE o.bill.id = :billId", Long.class)
                 .setParameter("billId", billId)
-                .getSingleResult();
-    }
-
-    @Override
-    public long countByCreatedById(Long userId) {
-        return entityManager.createQuery("SELECT COUNT(o) FROM CustomerOrder o WHERE o.createdBy.id = :userId", Long.class)
-                .setParameter("userId", userId)
                 .getSingleResult();
     }
 }

@@ -77,6 +77,19 @@ springdoc:
 
 # Uygulamaya özel ayarlar (her biri @Value ile constructor parametresine alınır)
 pos:
+  # Ana API yalnızca kimlik servisinin ürettiği RS256 JWT'leri doğrular (JWKS ilk istekte alınır).
+  jwt:
+    jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/auth/jwks}
+    issuer: ${JWT_ISSUER:http://localhost:8081}
+    audience: ${JWT_AUDIENCE:restoran-pos-api}
+  identity:
+    base-url: ${IDENTITY_BASE_URL:http://localhost:8081}
+    connect-timeout-ms: 2000
+    read-timeout-ms: 5000
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  seed:
+    demo-data: ${SEED_DEMO_DATA:true}
   order:
     max-quantity-per-item: 20
   concurrency:

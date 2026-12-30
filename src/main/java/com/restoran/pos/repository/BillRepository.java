@@ -20,7 +20,7 @@ public interface BillRepository {
 
     Optional<Long> findTableIdByBillId(Long billId);
 
-    List<Bill> search(BillStatus status, Long tableId, Long waiterId);
+    List<Bill> search(BillStatus status, Long tableId, String waiterSub);
 
     Bill update(Bill bill);
 
@@ -29,6 +29,4 @@ public interface BillRepository {
     Set<Long> findTableIdsWithOpenBill();
 
     boolean existsByTableId(Long tableId);
-
-    long countByClosedById(Long userId);
 }

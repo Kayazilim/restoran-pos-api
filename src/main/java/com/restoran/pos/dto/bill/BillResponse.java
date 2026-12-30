@@ -29,7 +29,7 @@ public record BillResponse(
         return new BillResponse(bill.getId(), bill.getTable().getId(), bill.getTable().getTableNumber(),
                 bill.getStatus(), bill.getStatus().getLabel(), bill.getTotalAmount(), bill.getPaidAmount(),
                 bill.getRemainingAmount(), bill.getOpenedAt(), bill.getClosedAt(),
-                bill.getClosedBy() != null ? bill.getClosedBy().getUsername() : null,
+                bill.getClosedByName(),
                 bill.getOrders().stream().map(OrderResponse::from).toList(),
                 bill.getPayments().stream().map(PaymentResponse::from).toList());
     }

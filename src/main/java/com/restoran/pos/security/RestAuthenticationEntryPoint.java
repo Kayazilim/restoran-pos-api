@@ -31,7 +31,7 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
                          AuthenticationException authException) throws IOException {
         ModelAndView handled = handlerExceptionResolver.resolveException(request, response, null, authException);
         if (handled == null && !response.isCommitted()) {
-            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"restoran-pos\"");
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
         }
     }

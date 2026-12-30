@@ -1,8 +1,10 @@
 package com.restoran.pos.config;
 
+import com.restoran.pos.security.JwtCurrentUserConverter;
 import com.restoran.pos.security.RestAccessDeniedHandler;
 import com.restoran.pos.security.RestAuthenticationEntryPoint;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,9 +13,28 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.ObjectPostProcessor;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.JwtTypeValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 import static com.restoran.pos.security.Permissions.ACTUATOR_READ;
 import static com.restoran.pos.security.Permissions.ASSISTANT_USE;
@@ -32,20 +53,14 @@ import static com.restoran.pos.security.Permissions.PRODUCT_DELETE;
 import static com.restoran.pos.security.Permissions.PRODUCT_READ;
 import static com.restoran.pos.security.Permissions.PRODUCT_WRITE;
 import static com.restoran.pos.security.Permissions.REPORT_READ;
-import static com.restoran.pos.security.Permissions.ROLES_DELETE;
-import static com.restoran.pos.security.Permissions.ROLES_READ;
-import static com.restoran.pos.security.Permissions.ROLES_WRITE;
 import static com.restoran.pos.security.Permissions.TABLE_DELETE;
 import static com.restoran.pos.security.Permissions.TABLE_READ;
 import static com.restoran.pos.security.Permissions.TABLE_WRITE;
-import static com.restoran.pos.security.Permissions.USER_DELETE;
-import static com.restoran.pos.security.Permissions.USER_READ;
-import static com.restoran.pos.security.Permissions.USER_WRITE;
 
 /**
- * HTTP Basic kimlik doğrulaması ve HTTP metodu + uç nokta yolu üzerinden yetkilendirme.
+ * JWT Resource Server ve HTTP metodu + uç nokta yolu üzerinden yetkilendirme.
  * Okuma (READ), ekleme/güncelleme (WRITE; PUT ve PATCH dahil) ve silme (DELETE) ayrı yetki düzeyleridir.
- * Ek olarak controller metotları @PreAuthorize ile (metot güvenliği), kayıt sahipliği ise servis katmanında korunur.
+ * Ek olarak @PreAuthorize (controller ve servis) ile kayıt sahipliği servis katmanında korunur.
  */
 @Configuration
 @EnableWebSecurity
@@ -58,22 +73,31 @@ public class SecurityConfig {
             "/actuator/health", "/actuator/health/**", "/actuator/info", "/error"
     };
 
-    // Argon2id parametreleri: 16 bayt salt, 32 bayt hash, 1 iş parçacığı, 16 MB bellek, 2 iterasyon.
-    private static final int ARGON2_SALT_LENGTH = 16;
-    private static final int ARGON2_HASH_LENGTH = 32;
-    private static final int ARGON2_PARALLELISM = 1;
-    private static final int ARGON2_MEMORY_KB = 1 << 14;
-    private static final int ARGON2_ITERATIONS = 2;
+    private static final Duration JWKS_TIMEOUT = Duration.ofSeconds(3);
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    RestAuthenticationEntryPoint authenticationEntryPoint,
-                                                   RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+                                                   RestAccessDeniedHandler accessDeniedHandler,
+                                                   JwtCurrentUserConverter jwtConverter) throws Exception {
         http
-                // Durumsuz (stateless) REST API: oturum çerezi yok, her istek HTTP Basic ile kimlik doğrular.
+                // Durumsuz (stateless) REST API. CSRF koruması kapalıdır, çünkü çerez veya oturum yoktur:
+                // kimlik yalnızca istemcinin bilerek eklediği "Authorization: Bearer" başlığıyla taşınır.
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .httpBasic(basic -> basic.authenticationEntryPoint(authenticationEntryPoint))
+                .cors(Customizer.withDefaults())
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter))
+                        // Varsayılan işleyici JWKS'e ulaşılamadığında hatayı fırlatır (500); burada 503'e çevrilir.
+                        .withObjectPostProcessor(new ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
+                            @Override
+                            public <O extends BearerTokenAuthenticationFilter> O postProcess(O filter) {
+                                filter.setAuthenticationFailureHandler(authenticationEntryPoint::commence);
+                                return filter;
+                            }
+                        }))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
@@ -117,20 +141,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/bills/**").hasAuthority(BILL_WRITE)
                         .requestMatchers(HttpMethod.PATCH, "/api/bills/**").hasAuthority(BILL_WRITE)
 
-                        // Kullanıcılar ve rol atamaları: yalnızca yönetici
-                        .requestMatchers(HttpMethod.GET, "/api/users/**").hasAuthority(USER_READ)
-                        .requestMatchers(HttpMethod.POST, "/api/users/**").hasAuthority(USER_WRITE)
-                        .requestMatchers(HttpMethod.PUT, "/api/users/**").hasAuthority(USER_WRITE)
-                        .requestMatchers(HttpMethod.PATCH, "/api/users/**").hasAuthority(USER_WRITE)
-                        .requestMatchers(HttpMethod.DELETE, "/api/users/**").hasAuthority(USER_DELETE)
-
-                        // Roller ve yetkiler (genişletilebilir rol yapısı)
-                        .requestMatchers(HttpMethod.GET, "/api/roles/**", "/api/permissions/**").hasAuthority(ROLES_READ)
-                        .requestMatchers(HttpMethod.POST, "/api/roles/**").hasAuthority(ROLES_WRITE)
-                        .requestMatchers(HttpMethod.PUT, "/api/roles/**").hasAuthority(ROLES_WRITE)
-                        .requestMatchers(HttpMethod.PATCH, "/api/roles/**").hasAuthority(ROLES_WRITE)
-                        .requestMatchers(HttpMethod.DELETE, "/api/roles/**").hasAuthority(ROLES_DELETE)
-
                         // Raporlar
                         .requestMatchers(HttpMethod.GET, "/api/reports/**").hasAuthority(REPORT_READ)
 
@@ -147,12 +157,47 @@ public class SecurityConfig {
     }
 
     /**
-     * Parolalar Argon2id ile hash'lenir. Üretilen değer "$argon2id$v=19$m=16384,t=2,p=1$..." biçimindedir
-     * ve tamamı users.password_hash (255 karakter) sütununda saklanır.
+     * İmza yalnız RS256 ve kimlik servisinin JWKS'i ile; ayrıca typ=at+jwt, iss, aud, exp ve nbf doğrulanır.
+     * JWKS ilk token geldiğinde indirilir: kimlik servisi kapalıyken de uygulama açılır.
      */
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new Argon2PasswordEncoder(ARGON2_SALT_LENGTH, ARGON2_HASH_LENGTH, ARGON2_PARALLELISM,
-                ARGON2_MEMORY_KB, ARGON2_ITERATIONS);
+    public JwtDecoder jwtDecoder(@Value("${pos.jwt.jwks-uri}") String jwksUri,
+                                 @Value("${pos.jwt.issuer}") String issuer,
+                                 @Value("${pos.jwt.audience}") String audience) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(JWKS_TIMEOUT);
+        requestFactory.setReadTimeout(JWKS_TIMEOUT);
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .restOperations(new RestTemplate(requestFactory))
+                // Nimbus'un varsayılan typ denetimi yerine aşağıdaki zorunlu at+jwt denetimi kullanılır.
+                .validateType(false)
+                .build();
+        JwtTypeValidator typeValidator = new JwtTypeValidator("at+jwt");
+        typeValidator.setAllowEmpty(false);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                typeValidator,
+                new JwtTimestampValidator(),
+                new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
+                new JwtClaimValidator<Object>(JwtClaimNames.ISS,
+                        value -> value != null && issuer.equals(value.toString())),
+                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
+                        value -> value != null && value.contains(audience))));
+        return decoder;
+    }
+
+    /** Tarayıcı istemcileri: yalnız izinli kökenler; çerez kullanılmadığı için allowCredentials=false. */
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${pos.cors.allowed-origins}") List<String> allowedOrigins) {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"));
+        configuration.setExposedHeaders(List.of("X-Request-Id", "Location"));
+        configuration.setAllowCredentials(false);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
     }
 }

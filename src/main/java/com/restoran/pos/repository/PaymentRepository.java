@@ -14,6 +14,4 @@ public interface PaymentRepository {
     Optional<Payment> findByIdempotencyKey(String idempotencyKey);
 
     List<Payment> findByBillId(Long billId);
-
-    long countByReceivedById(Long userId);
 }

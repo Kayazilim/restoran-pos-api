@@ -8,7 +8,7 @@ import com.restoran.pos.dto.bill.PaymentResponse;
 import com.restoran.pos.dto.bill.PaymentResult;
 import com.restoran.pos.entity.BillStatus;
 import com.restoran.pos.security.Permissions;
-import com.restoran.pos.security.PosUserDetails;
+import com.restoran.pos.security.CurrentUser;
 import com.restoran.pos.service.BillService;
 import com.restoran.pos.util.IdempotencyKeys;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,24 +51,24 @@ public class BillController {
     @Operation(summary = "Adisyonları listele", description = "Kasiyer için açık adisyonlar: ?status=OPEN. Sonuçlar kayıt sahipliğine göre süzülür.")
     public List<BillResponse> findAll(
             @Parameter(description = "Durum filtresi", example = "OPEN") @RequestParam(required = false) BillStatus status,
-            @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return billService.findAll(status, principal.currentUser());
+            @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return billService.findAll(status, user);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('" + Permissions.BILL_READ + "')")
     @Operation(summary = "Adisyonu (hesabı) getir")
     public BillResponse findById(@PathVariable Long id,
-                                 @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return billService.findById(id, principal.currentUser());
+                                 @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return billService.findById(id, user);
     }
 
     @GetMapping("/{id}/payments")
     @PreAuthorize("hasAuthority('" + Permissions.BILL_READ + "')")
     @Operation(summary = "Adisyonun ödemelerini listele")
     public List<PaymentResponse> findPayments(@PathVariable Long id,
-                                              @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return billService.findPayments(id, principal.currentUser());
+                                              @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return billService.findPayments(id, user);
     }
 
     @PostMapping("/{id}/payments")
@@ -83,8 +83,8 @@ public class BillController {
             @Parameter(description = "Her ödeme denemesi için benzersiz anahtar (ör. UUID)", required = true)
             @RequestHeader(IdempotencyKeys.HEADER) String idempotencyKey,
             @Valid @RequestBody PaymentCreateRequest request,
-            @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        PaymentResult result = billService.addPayment(id, request, idempotencyKey, principal.currentUser());
+            @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        PaymentResult result = billService.addPayment(id, request, idempotencyKey, user);
         if (result.replayed()) {
             return ResponseEntity.ok().header(IdempotencyKeys.REPLAYED_HEADER, "true").body(result.receipt());
         }
@@ -95,7 +95,7 @@ public class BillController {
     @PreAuthorize("hasAuthority('" + Permissions.BILL_WRITE + "')")
     @Operation(summary = "Adisyonu kapat (PATCH)", description = "Gövde: {\"status\":\"CLOSED\"}. Kalan tutar sıfır değilse 409 döner.")
     public BillResponse patch(@PathVariable Long id, @Valid @RequestBody BillPatchRequest request,
-                              @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return billService.patch(id, request, principal.currentUser());
+                              @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return billService.patch(id, request, user);
     }
 }

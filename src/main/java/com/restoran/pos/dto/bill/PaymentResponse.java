@@ -17,7 +17,7 @@ public record PaymentResponse(
 
     public static PaymentResponse from(Payment payment) {
         return new PaymentResponse(payment.getId(), payment.getBill().getId(), payment.getAmount(),
-                payment.getMethod(), payment.getMethod().getLabel(), payment.getReceivedBy().getUsername(),
+                payment.getMethod(), payment.getMethod().getLabel(), payment.getReceivedByName(),
                 payment.getCreatedAt());
     }
 }

@@ -3,7 +3,6 @@ package com.restoran.pos.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.security.SecureRandom;
 import java.time.Clock;
 
 /**
@@ -16,11 +15,5 @@ public class AppConfig {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
-    }
-
-    /** Masa QR anahtarlarının üretiminde kullanılan kriptografik rastgele sayı üreteci. */
-    @Bean
-    public SecureRandom secureRandom() {
-        return new SecureRandom();
     }
 }

@@ -16,13 +16,13 @@ public interface RestaurantTableRepository {
 
     List<RestaurantTable> findAll();
 
-    List<RestaurantTable> findByWaiterId(Long waiterId);
+    List<RestaurantTable> findByWaiterSub(String waiterSub);
+
+    Optional<RestaurantTable> findByCustomerSub(String customerSub);
 
     RestaurantTable update(RestaurantTable table);
 
     void delete(RestaurantTable table);
 
     boolean existsByTableNumber(Integer tableNumber, Long excludeId);
-
-    long countByWaiterId(Long waiterId);
 }

@@ -1,5 +1,7 @@
 package com.restoran.pos.service.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.restoran.pos.security.Permissions;
 import com.restoran.pos.dto.bill.BillPatchRequest;
 import com.restoran.pos.dto.bill.BillResponse;
 import com.restoran.pos.dto.bill.PaymentCreateRequest;
@@ -10,7 +12,6 @@ import com.restoran.pos.entity.Bill;
 import com.restoran.pos.entity.BillStatus;
 import com.restoran.pos.entity.Payment;
 import com.restoran.pos.entity.RestaurantTable;
-import com.restoran.pos.entity.UserAccount;
 import com.restoran.pos.exception.BadRequestException;
 import com.restoran.pos.exception.ConflictException;
 import com.restoran.pos.exception.ForbiddenOperationException;
@@ -18,7 +19,6 @@ import com.restoran.pos.exception.ResourceNotFoundException;
 import com.restoran.pos.repository.BillRepository;
 import com.restoran.pos.repository.PaymentRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
-import com.restoran.pos.repository.UserAccountRepository;
 import com.restoran.pos.security.AccessPolicy;
 import com.restoran.pos.security.CurrentUser;
 import com.restoran.pos.service.BillService;
@@ -42,24 +42,22 @@ public class BillServiceImpl implements BillService {
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
     private final RestaurantTableRepository tableRepository;
-    private final UserAccountRepository userAccountRepository;
     private final AccessPolicy accessPolicy;
     private final Clock clock;
 
     public BillServiceImpl(BillRepository billRepository,
                            PaymentRepository paymentRepository,
                            RestaurantTableRepository tableRepository,
-                           UserAccountRepository userAccountRepository,
                            AccessPolicy accessPolicy,
                            Clock clock) {
         this.billRepository = billRepository;
         this.paymentRepository = paymentRepository;
         this.tableRepository = tableRepository;
-        this.userAccountRepository = userAccountRepository;
         this.accessPolicy = accessPolicy;
         this.clock = clock;
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.BILL_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<BillResponse> findAll(BillStatus status, CurrentUser user) {
@@ -73,26 +71,29 @@ public class BillServiceImpl implements BillService {
         } else if (accessPolicy.hasAllTablesAccess(user)) {
             bills = billRepository.search(status, null, null);
         } else {
-            bills = billRepository.search(status, null, user.id());
+            bills = billRepository.search(status, null, user.sub());
         }
         return bills.stream().map(BillResponse::from).toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.BILL_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public BillResponse findById(Long id, CurrentUser user) {
         Bill bill = getBill(id);
-        checkReadAccess(user, bill);
+        accessPolicy.checkBillAccess(user, bill);
         return BillResponse.from(bill);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.BILL_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<PaymentResponse> findPayments(Long billId, CurrentUser user) {
-        checkReadAccess(user, getBill(billId));
+        accessPolicy.checkBillAccess(user, getBill(billId));
         return paymentRepository.findByBillId(billId).stream().map(PaymentResponse::from).toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.BILL_WRITE + "')")
     @Override
     @Transactional
     public PaymentResult addPayment(Long billId, PaymentCreateRequest request, String idempotencyKey,
@@ -102,7 +103,7 @@ public class BillServiceImpl implements BillService {
         // Adisyon satırı kilitlenir: aynı adisyona eşzamanlı ödeme denemeleri (çift tıklama, iki kasa) sıraya girer.
         Bill bill = billRepository.findByIdForUpdate(billId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Adisyon", billId));
-        accessPolicy.checkTableAccess(user, bill.getTable());
+        accessPolicy.checkBillAccess(user, bill);
 
         // Aynı anahtarla alınmış ödeme varsa tekrar tahsil edilmez; önceki makbuz döner.
         Optional<Payment> previous = paymentRepository.findByIdempotencyKey(key);
@@ -125,15 +126,14 @@ public class BillServiceImpl implements BillService {
             throw new ConflictException("Ödeme tutarı kalan tutarı aşamaz (kalan: " + remaining + " TL).");
         }
 
-        UserAccount cashier = userAccountRepository.findById(user.id())
-                .orElseThrow(() -> ResourceNotFoundException.of("Kullanıcı", user.id()));
-        Payment payment = paymentRepository.save(
-                new Payment(bill, request.amount(), request.method(), cashier, key, Instant.now(clock)));
+        Payment payment = paymentRepository.save(new Payment(bill, request.amount(), request.method(),
+                user.sub(), user.username(), key, Instant.now(clock)));
         bill.setPaidAmount(bill.getPaidAmount().add(request.amount()));
         Bill updated = billRepository.update(bill);
         return new PaymentResult(PaymentReceiptResponse.of(payment, updated), false);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.BILL_WRITE + "')")
     @Override
     @Transactional
     public BillResponse patch(Long billId, BillPatchRequest request, CurrentUser user) {
@@ -147,9 +147,9 @@ public class BillServiceImpl implements BillService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Adisyon", billId));
         RestaurantTable table = tableRepository.findByIdForUpdate(tableId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Masa", tableId));
-        accessPolicy.checkTableAccess(user, table);
         Bill bill = billRepository.findByIdForUpdate(billId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Adisyon", billId));
+        accessPolicy.checkBillAccess(user, bill);
 
         if (bill.getStatus() == BillStatus.CLOSED) {
             throw new ConflictException("Adisyon zaten kapalı.");
@@ -158,17 +158,8 @@ public class BillServiceImpl implements BillService {
             throw new ConflictException("Adisyon tamamen ödenmeden kapatılamaz (kalan: " + bill.getRemainingAmount() + " TL).");
         }
 
-        UserAccount cashier = userAccountRepository.findById(user.id())
-                .orElseThrow(() -> ResourceNotFoundException.of("Kullanıcı", user.id()));
-        bill.close(cashier, Instant.now(clock));
+        bill.close(user.sub(), user.username(), Instant.now(clock));
         return BillResponse.from(billRepository.update(bill));
-    }
-
-    private void checkReadAccess(CurrentUser user, Bill bill) {
-        accessPolicy.checkTableAccess(user, bill.getTable());
-        if (user.isTableBound() && bill.getStatus() != BillStatus.OPEN) {
-            throw new ForbiddenOperationException("Masanın geçmiş adisyonlarına erişemezsiniz.");
-        }
     }
 
     private Bill getBill(Long id) {

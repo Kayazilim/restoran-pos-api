@@ -44,11 +44,4 @@ public class PaymentRepositoryImpl implements PaymentRepository {
                 .setParameter("billId", billId)
                 .getResultList();
     }
-
-    @Override
-    public long countByReceivedById(Long userId) {
-        return entityManager.createQuery("SELECT COUNT(p) FROM Payment p WHERE p.receivedBy.id = :userId", Long.class)
-                .setParameter("userId", userId)
-                .getSingleResult();
-    }
 }

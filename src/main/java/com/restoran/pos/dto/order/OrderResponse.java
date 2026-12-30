@@ -29,7 +29,7 @@ public record OrderResponse(
     public static OrderResponse from(CustomerOrder order) {
         return new OrderResponse(order.getId(), order.getTable().getId(), order.getTable().getTableNumber(),
                 order.getBill().getId(), order.getStatus(), order.getStatus().getLabel(), order.getChannel(),
-                order.getCreatedBy().getUsername(), order.getNote(), order.getTotalAmount(),
+                order.getOwnerName(), order.getNote(), order.getTotalAmount(),
                 order.getItems().stream().map(OrderItemResponse::from).toList(),
                 order.getVersion(), order.getCreatedAt(), order.getUpdatedAt());
     }

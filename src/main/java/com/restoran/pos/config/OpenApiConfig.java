@@ -21,12 +21,12 @@ import org.springframework.context.annotation.Configuration;
 import java.util.Set;
 
 /**
- * OpenAPI (Swagger) belgesinin genel bilgileri, HTTP Basic güvenlik şeması ve ortak hata cevapları.
+ * OpenAPI (Swagger) belgesinin genel bilgileri, Bearer JWT güvenlik şeması ve ortak hata cevapları.
  */
 @Configuration
 public class OpenApiConfig {
 
-    public static final String BASIC_AUTH_SCHEME = "basicAuth";
+    public static final String BEARER_AUTH_SCHEME = "bearerAuth";
     private static final String API_ERROR_REF = "#/components/schemas/ApiError";
     private static final Set<PathItem.HttpMethod> MODIFYING_METHODS = Set.of(
             PathItem.HttpMethod.POST, PathItem.HttpMethod.PUT, PathItem.HttpMethod.PATCH, PathItem.HttpMethod.DELETE);
@@ -41,12 +41,15 @@ public class OpenApiConfig {
                         .description(description + ". Eşzamanlı sipariş güvenliği (satır kilidi + idempotency), "
                                 + "rol ve kayıt sahipliği tabanlı erişim, mutfağa anlık bildirim (SSE) ve "
                                 + "yalnızca yüklenen belgelere dayanan (RAG) personel asistanı içerir. "
-                                + "Sağ üstteki 'Authorize' düğmesiyle örnek kullanıcılardan biriyle giriş yapabilirsiniz."))
-                .components(new Components().addSecuritySchemes(BASIC_AUTH_SCHEME, new SecurityScheme()
+                                + "Token almak için kimlik servisine POST http://localhost:8081/auth/login "
+                                + "{username, password} gönderin; dönen accessToken değerini sağ üstteki "
+                                + "'Authorize' penceresine yapıştırın."))
+                .components(new Components().addSecuritySchemes(BEARER_AUTH_SCHEME, new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)
-                        .scheme("basic")
-                        .description("Veritabanındaki kullanıcı adı ve parola ile HTTP Basic kimlik doğrulaması")))
-                .addSecurityItem(new SecurityRequirement().addList(BASIC_AUTH_SCHEME));
+                        .scheme("bearer")
+                        .bearerFormat("JWT")
+                        .description("Kimlik servisinin POST /auth/login yanıtındaki accessToken")))
+                .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH_SCHEME));
     }
 
     /**
@@ -63,7 +66,7 @@ public class OpenApiConfig {
             openApi.getPaths().forEach((path, pathItem) -> pathItem.readOperationsMap().forEach((method, operation) -> {
                 ApiResponses responses = operation.getResponses();
                 addIfAbsent(responses, "400", "Geçersiz istek (doğrulama hatası, hatalı JSON veya parametre)");
-                addIfAbsent(responses, "401", "Kimlik doğrulaması yok veya başarısız (HTTP Basic)");
+                addIfAbsent(responses, "401", "Kimlik doğrulaması yok veya başarısız (Bearer token)");
                 addIfAbsent(responses, "403", "Gerekli yetki yok veya kayıt sahipliği kuralı ihlal edildi");
                 if (path.contains("{")) {
                     addIfAbsent(responses, "404", "Kayıt bulunamadı");

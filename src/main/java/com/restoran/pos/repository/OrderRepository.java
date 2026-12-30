@@ -25,6 +25,4 @@ public interface OrderRepository {
     void delete(CustomerOrder order);
 
     long countByBillId(Long billId);
-
-    long countByCreatedById(Long userId);
 }

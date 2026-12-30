@@ -7,7 +7,7 @@ import com.restoran.pos.dto.table.TablePatchRequest;
 import com.restoran.pos.dto.table.TableResponse;
 import com.restoran.pos.dto.table.TableUpdateRequest;
 import com.restoran.pos.security.Permissions;
-import com.restoran.pos.security.PosUserDetails;
+import com.restoran.pos.security.CurrentUser;
 import com.restoran.pos.service.TableService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,16 +48,16 @@ public class TableController {
     @PreAuthorize("hasAuthority('" + Permissions.TABLE_READ + "')")
     @Operation(summary = "Masaları listele", description = "Kayıt sahipliğine göre: garson yalnızca kendisine atanmış masaları, "
             + "müşteri yalnızca kendi masasını, kasiyer ve yönetici tümünü görür.")
-    public List<TableResponse> findAll(@Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return tableService.findAll(principal.currentUser());
+    public List<TableResponse> findAll(@Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return tableService.findAll(user);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('" + Permissions.TABLE_READ + "')")
     @Operation(summary = "Kimliğe göre masa getir")
     public TableResponse findById(@PathVariable Long id,
-                                  @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return tableService.findById(id, principal.currentUser());
+                                  @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return tableService.findById(id, user);
     }
 
     @PostMapping

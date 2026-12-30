@@ -1,5 +1,7 @@
 package com.restoran.pos.service.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.restoran.pos.security.Permissions;
 import com.restoran.pos.dto.product.MenuItemResponse;
 import com.restoran.pos.dto.product.ProductCreateRequest;
 import com.restoran.pos.dto.product.ProductPatchRequest;
@@ -27,18 +29,21 @@ public class ProductServiceImpl implements ProductService {
         this.productRepository = productRepository;
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<ProductResponse> findAll(String category, Boolean active) {
         return productRepository.findByFilter(category, active).stream().map(ProductResponse::from).toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
         return ProductResponse.from(getProduct(id));
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_WRITE + "')")
     @Override
     @Transactional
     public ProductResponse create(ProductCreateRequest request) {
@@ -51,6 +56,7 @@ public class ProductServiceImpl implements ProductService {
         return ProductResponse.from(productRepository.save(product));
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_WRITE + "')")
     @Override
     @Transactional
     public ProductResponse update(Long id, ProductUpdateRequest request) {
@@ -67,6 +73,7 @@ public class ProductServiceImpl implements ProductService {
         return ProductResponse.from(productRepository.update(product));
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_WRITE + "')")
     @Override
     @Transactional
     public ProductResponse patch(Long id, ProductPatchRequest request) {
@@ -98,6 +105,7 @@ public class ProductServiceImpl implements ProductService {
         return ProductResponse.from(productRepository.update(product));
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.PRODUCT_DELETE + "')")
     @Override
     @Transactional
     public void delete(Long id) {
@@ -109,12 +117,14 @@ public class ProductServiceImpl implements ProductService {
         productRepository.delete(product);
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.MENU_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<MenuItemResponse> findMenu(String category) {
         return productRepository.findByFilter(category, true).stream().map(MenuItemResponse::from).toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.MENU_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public MenuItemResponse findMenuItem(Long id) {

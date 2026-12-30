@@ -68,7 +68,7 @@ public class BillRepositoryImpl implements BillRepository {
     }
 
     @Override
-    public List<Bill> search(BillStatus status, Long tableId, Long waiterId) {
+    public List<Bill> search(BillStatus status, Long tableId, String waiterSub) {
         StringBuilder jpql = new StringBuilder("SELECT b FROM Bill b JOIN b.table t WHERE 1 = 1");
         Map<String, Object> parameters = new LinkedHashMap<>();
         if (status != null) {
@@ -79,9 +79,9 @@ public class BillRepositoryImpl implements BillRepository {
             jpql.append(" AND t.id = :tableId");
             parameters.put("tableId", tableId);
         }
-        if (waiterId != null) {
-            jpql.append(" AND t.waiter.id = :waiterId");
-            parameters.put("waiterId", waiterId);
+        if (waiterSub != null) {
+            jpql.append(" AND t.waiterSub = :waiterSub");
+            parameters.put("waiterSub", waiterSub);
         }
         jpql.append(" ORDER BY b.openedAt DESC, b.id DESC");
 
@@ -116,12 +116,5 @@ public class BillRepositoryImpl implements BillRepository {
         return entityManager.createQuery("SELECT COUNT(b) FROM Bill b WHERE b.table.id = :tableId", Long.class)
                 .setParameter("tableId", tableId)
                 .getSingleResult() > 0;
-    }
-
-    @Override
-    public long countByClosedById(Long userId) {
-        return entityManager.createQuery("SELECT COUNT(b) FROM Bill b WHERE b.closedBy.id = :userId", Long.class)
-                .setParameter("userId", userId)
-                .getSingleResult();
     }
 }

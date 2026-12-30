@@ -7,23 +7,22 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static com.restoran.pos.TestUsers.ADMIN;
-import static com.restoran.pos.TestUsers.ADMIN_PASSWORD;
 import static com.restoran.pos.TestUsers.KITCHEN;
-import static com.restoran.pos.TestUsers.KITCHEN_PASSWORD;
 import static com.restoran.pos.TestUsers.TABLE_1;
-import static com.restoran.pos.TestUsers.TABLE_1_SECRET;
 import static com.restoran.pos.TestUsers.WAITER_1;
-import static com.restoran.pos.TestUsers.WAITER_PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.restoran.pos.TestJwt.bearer;
+import static com.restoran.pos.TestJwt.bearerToken;
+import static com.restoran.pos.TestJwt.token;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestSecurityConfig.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AssistantTest {
 
@@ -53,7 +53,7 @@ class AssistantTest {
         assertThat(context.getBeanFactory().containsSingleton("ragMenuAssistant"))
                 .as("@Lazy bean açılışta oluşturulmamalı").isFalse();
 
-        mockMvc.perform(post("/api/assistant/questions").with(httpBasic(WAITER_1, WAITER_PASSWORD))
+        mockMvc.perform(post("/api/assistant/questions").with(bearer(WAITER_1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"Fıstıklı baklavada hangi alerjenler var?\"}"))
                 .andExpect(status().isOk())
@@ -68,7 +68,7 @@ class AssistantTest {
     @Test
     @Order(2)
     void questionOutsideDocumentsIsNotAnsweredWithGuesses() throws Exception {
-        mockMvc.perform(post("/api/assistant/questions").with(httpBasic(KITCHEN, KITCHEN_PASSWORD))
+        mockMvc.perform(post("/api/assistant/questions").with(bearer(KITCHEN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"Yarın İstanbul'da hava nasıl olacak?\"}"))
                 .andExpect(status().isOk())
@@ -79,14 +79,14 @@ class AssistantTest {
     @Test
     @Order(3)
     void newlyUploadedDocumentIsUsedAsReference() throws Exception {
-        mockMvc.perform(post("/api/knowledge-documents").with(httpBasic(ADMIN, ADMIN_PASSWORD))
+        mockMvc.perform(post("/api/knowledge-documents").with(bearer(ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\": \"Haftanın Menüsü\", \"documentType\": \"MENU\", "
                                 + "\"content\": \"Kayseri Mantısı: hamur, dana kıyma ve sarımsaklı yoğurt. "
                                 + "Alerjenler: gluten, süt, yumurta.\"}"))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/assistant/questions").with(httpBasic(WAITER_1, WAITER_PASSWORD))
+        mockMvc.perform(post("/api/assistant/questions").with(bearer(WAITER_1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"Mantının alerjenleri neler?\"}"))
                 .andExpect(status().isOk())
@@ -96,12 +96,12 @@ class AssistantTest {
 
     @Test
     @Order(4)
-    void customersCannotUseStaffAssistantAndEmptyQuestionIsRejected() throws Exception {
-        mockMvc.perform(post("/api/assistant/questions").with(httpBasic(TABLE_1, TABLE_1_SECRET))
+    void assistantRequiresPermissionAndEmptyQuestionIsRejected() throws Exception {
+        mockMvc.perform(post("/api/assistant/questions").with(bearerToken(token(TABLE_1, claims -> claims.claim("scope", "MENU_READ"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"Sütlaçta süt var mı?\"}"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/assistant/questions").with(httpBasic(WAITER_1, WAITER_PASSWORD))
+        mockMvc.perform(post("/api/assistant/questions").with(bearer(WAITER_1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"  \"}"))
                 .andExpect(status().isBadRequest());

@@ -43,9 +43,12 @@ public class CustomerOrder {
     @JoinColumn(name = "bill_id", nullable = false)
     private Bill bill;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "created_by_id", nullable = false)
-    private UserAccount createdBy;
+    /** Siparişi açanın token'daki kimliği; istekten alınmaz ve sonradan değiştirilemez. */
+    @Column(name = "owner_sub", nullable = false, updatable = false, length = 36)
+    private String ownerSub;
+
+    @Column(name = "owner_name", nullable = false, updatable = false, length = 100)
+    private String ownerName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "channel", nullable = false, length = 20)
@@ -86,11 +89,12 @@ public class CustomerOrder {
         // JPA için gerekli
     }
 
-    public CustomerOrder(RestaurantTable table, Bill bill, UserAccount createdBy, OrderChannel channel,
-                         String note, String idempotencyKey) {
+    public CustomerOrder(RestaurantTable table, Bill bill, String ownerSub, String ownerName,
+                         OrderChannel channel, String note, String idempotencyKey) {
         this.table = table;
         this.bill = bill;
-        this.createdBy = createdBy;
+        this.ownerSub = ownerSub;
+        this.ownerName = ownerName;
         this.channel = channel;
         this.status = OrderStatus.CONFIRMED;
         this.note = note;
@@ -136,8 +140,12 @@ public class CustomerOrder {
         return bill;
     }
 
-    public UserAccount getCreatedBy() {
-        return createdBy;
+    public String getOwnerSub() {
+        return ownerSub;
+    }
+
+    public String getOwnerName() {
+        return ownerName;
     }
 
     public OrderChannel getChannel() {

@@ -10,8 +10,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -29,13 +33,18 @@ public class SseKitchenNotifier implements KitchenNotifier {
     private static final Logger log = LoggerFactory.getLogger(SseKitchenNotifier.class);
 
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    /** Her bağlantının token bitişi; süresi dolan bağlantıya artık veri gönderilmez. */
+    private final Map<SseEmitter, Instant> expirations = new ConcurrentHashMap<>();
+    private final Clock clock;
     private final AtomicLong eventSequence = new AtomicLong();
     private final long heartbeatSeconds;
     private final long emitterTimeoutMillis;
     private ScheduledExecutorService heartbeatScheduler;
 
     public SseKitchenNotifier(@Value("${pos.sse.heartbeat-seconds}") long heartbeatSeconds,
-                              @Value("${pos.sse.emitter-timeout-minutes}") long emitterTimeoutMinutes) {
+                              @Value("${pos.sse.emitter-timeout-minutes}") long emitterTimeoutMinutes,
+                              Clock clock) {
+        this.clock = clock;
         this.heartbeatSeconds = heartbeatSeconds;
         this.emitterTimeoutMillis = TimeUnit.MINUTES.toMillis(emitterTimeoutMinutes);
     }
@@ -59,18 +68,22 @@ public class SseKitchenNotifier implements KitchenNotifier {
         int openConnections = emitters.size();
         emitters.forEach(this::completeQuietly);
         emitters.clear();
+        expirations.clear();
         log.info("Mutfak bildirim kanalı kapatıldı; {} bağlantı sonlandırıldı.", openConnections);
     }
 
     @Override
-    public SseEmitter subscribe(String username) {
-        SseEmitter emitter = new SseEmitter(emitterTimeoutMillis);
-        emitter.onCompletion(() -> emitters.remove(emitter));
+    public SseEmitter subscribe(String username, Instant expiresAt) {
+        // Bağlantı token'dan uzun yaşayamaz (0 veya negatif süre "sınırsız" anlamına geleceği için en az 1 ms).
+        long untilExpiry = Math.max(1, Duration.between(Instant.now(clock), expiresAt).toMillis());
+        SseEmitter emitter = new SseEmitter(Math.min(emitterTimeoutMillis, untilExpiry));
+        emitter.onCompletion(() -> remove(emitter));
         emitter.onTimeout(() -> {
-            emitters.remove(emitter);
+            remove(emitter);
             completeQuietly(emitter);
         });
-        emitter.onError(error -> emitters.remove(emitter));
+        emitter.onError(error -> remove(emitter));
+        expirations.put(emitter, expiresAt);
         emitters.add(emitter);
 
         send(emitter, SseEmitter.event()
@@ -105,12 +118,23 @@ public class SseKitchenNotifier implements KitchenNotifier {
         }
     }
 
+    private void remove(SseEmitter emitter) {
+        emitters.remove(emitter);
+        expirations.remove(emitter);
+    }
+
     private void send(SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+        Instant expiresAt = expirations.get(emitter);
+        if (expiresAt == null || !Instant.now(clock).isBefore(expiresAt)) {
+            remove(emitter);
+            completeQuietly(emitter);
+            return;
+        }
         try {
             emitter.send(event);
         } catch (IOException | IllegalStateException ex) {
             // İstemci bağlantıyı kapatmış; bağlantı listeden çıkarılır.
-            emitters.remove(emitter);
+            remove(emitter);
         }
     }
 

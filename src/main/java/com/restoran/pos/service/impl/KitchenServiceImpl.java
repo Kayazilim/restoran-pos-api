@@ -1,5 +1,7 @@
 package com.restoran.pos.service.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.restoran.pos.security.Permissions;
 import com.restoran.pos.dto.kitchen.KitchenOrderResponse;
 import com.restoran.pos.dto.kitchen.KitchenStatusPatchRequest;
 import com.restoran.pos.entity.CustomerOrder;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -44,6 +47,7 @@ public class KitchenServiceImpl implements KitchenService {
         this.eventPublisher = eventPublisher;
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.KITCHEN_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public List<KitchenOrderResponse> findOrders(OrderStatus status) {
@@ -53,6 +57,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .toList();
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.KITCHEN_READ + "')")
     @Override
     @Transactional(readOnly = true)
     public KitchenOrderResponse findById(Long id) {
@@ -60,6 +65,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Sipariş", id)));
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.KITCHEN_WRITE + "')")
     @Override
     @Transactional
     public KitchenOrderResponse updateStatus(Long id, KitchenStatusPatchRequest request) {
@@ -86,8 +92,9 @@ public class KitchenServiceImpl implements KitchenService {
         return response;
     }
 
+    @PreAuthorize("hasAuthority('" + Permissions.KITCHEN_READ + "')")
     @Override
-    public SseEmitter subscribe(CurrentUser user) {
-        return kitchenNotifier.subscribe(user.username());
+    public SseEmitter subscribe(CurrentUser user, Instant expiresAt) {
+        return kitchenNotifier.subscribe(user.username(), expiresAt);
     }
 }

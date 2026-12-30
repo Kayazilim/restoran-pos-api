@@ -3,12 +3,14 @@ package com.restoran.pos.security;
 import java.util.Set;
 
 /**
- * Kimliği doğrulanmış kullanıcının servis katmanına aktarılan özeti.
+ * Doğrulanmış JWT'den üretilen, servis katmanına aktarılan kimlik özeti (controller'larda principal).
  *
+ * @param sub     kimlik servisindeki değişmez kullanıcı kimliği (UUID)
  * @param tableId yalnızca masaya bağlı müşteri hesaplarında dolu olur
  */
-public record CurrentUser(Long id,
+public record CurrentUser(String sub,
                           String username,
+                          String fullName,
                           Set<String> roles,
                           Set<String> permissions,
                           Long tableId) {

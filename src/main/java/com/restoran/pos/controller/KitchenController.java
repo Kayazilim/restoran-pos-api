@@ -4,7 +4,7 @@ import com.restoran.pos.dto.kitchen.KitchenOrderResponse;
 import com.restoran.pos.dto.kitchen.KitchenStatusPatchRequest;
 import com.restoran.pos.entity.OrderStatus;
 import com.restoran.pos.security.Permissions;
-import com.restoran.pos.security.PosUserDetails;
+import com.restoran.pos.security.CurrentUserAuthentication;
 import com.restoran.pos.service.KitchenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -64,7 +63,7 @@ public class KitchenController {
             description = "Mutfak ekranı bu bağlantıyı bir kez açar; sunucu yalnızca sipariş geldiğinde veya değiştiğinde "
                     + "'order-created', 'order-updated', 'order-status-changed', 'order-deleted' olaylarını gönderir. "
                     + "Sürekli sorgulama (polling) gerekmez.")
-    public SseEmitter stream(@Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return kitchenService.subscribe(principal.currentUser());
+    public SseEmitter stream(@Parameter(hidden = true) CurrentUserAuthentication authentication) {
+        return kitchenService.subscribe(authentication.getPrincipal(), authentication.getExpiresAt());
     }
 }

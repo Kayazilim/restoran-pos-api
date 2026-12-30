@@ -53,9 +53,11 @@ public class Bill {
     @Column(name = "closed_at")
     private Instant closedAt;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "closed_by_id")
-    private UserAccount closedBy;
+    @Column(name = "closed_by_sub", length = 36)
+    private String closedBySub;
+
+    @Column(name = "closed_by_name", length = 100)
+    private String closedByName;
 
     @OneToMany(mappedBy = "bill")
     @OrderBy("id ASC")
@@ -83,9 +85,10 @@ public class Bill {
         return totalAmount.subtract(paidAmount);
     }
 
-    public void close(UserAccount cashier, Instant closedAt) {
+    public void close(String cashierSub, String cashierName, Instant closedAt) {
         this.status = BillStatus.CLOSED;
-        this.closedBy = cashier;
+        this.closedBySub = cashierSub;
+        this.closedByName = cashierName;
         this.closedAt = closedAt;
     }
 
@@ -125,8 +128,12 @@ public class Bill {
         return closedAt;
     }
 
-    public UserAccount getClosedBy() {
-        return closedBy;
+    public String getClosedBySub() {
+        return closedBySub;
+    }
+
+    public String getClosedByName() {
+        return closedByName;
     }
 
     public List<CustomerOrder> getOrders() {

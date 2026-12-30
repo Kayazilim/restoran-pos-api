@@ -38,9 +38,11 @@ public class Payment {
     @Column(name = "method", nullable = false, length = 20)
     private PaymentMethod method;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "received_by_id", nullable = false)
-    private UserAccount receivedBy;
+    @Column(name = "received_by_sub", nullable = false, updatable = false, length = 36)
+    private String receivedBySub;
+
+    @Column(name = "received_by_name", nullable = false, updatable = false, length = 100)
+    private String receivedByName;
 
     @Column(name = "idempotency_key", nullable = false, unique = true, length = 100)
     private String idempotencyKey;
@@ -52,12 +54,13 @@ public class Payment {
         // JPA için gerekli
     }
 
-    public Payment(Bill bill, BigDecimal amount, PaymentMethod method, UserAccount receivedBy,
-                   String idempotencyKey, Instant createdAt) {
+    public Payment(Bill bill, BigDecimal amount, PaymentMethod method, String receivedBySub,
+                   String receivedByName, String idempotencyKey, Instant createdAt) {
         this.bill = bill;
         this.amount = amount;
         this.method = method;
-        this.receivedBy = receivedBy;
+        this.receivedBySub = receivedBySub;
+        this.receivedByName = receivedByName;
         this.idempotencyKey = idempotencyKey;
         this.createdAt = createdAt;
     }
@@ -78,8 +81,12 @@ public class Payment {
         return method;
     }
 
-    public UserAccount getReceivedBy() {
-        return receivedBy;
+    public String getReceivedBySub() {
+        return receivedBySub;
+    }
+
+    public String getReceivedByName() {
+        return receivedByName;
     }
 
     public String getIdempotencyKey() {

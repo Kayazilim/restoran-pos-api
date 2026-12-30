@@ -1,6 +1,7 @@
 package com.restoran.pos.dto.table;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -24,8 +25,10 @@ public record TableCreateRequest(
         @Size(max = 50, message = "Konum en fazla 50 karakter olabilir")
         String location,
 
-        @Schema(description = "Masaya atanacak garsonun kullanıcı kimliği", example = "2")
-        Long waiterId,
+        @Schema(description = "Masaya atanacak garsonun kimlik servisindeki kimliği (sub)", example = "00000000-0000-4000-8000-000000000002")
+        @Pattern(regexp = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                message = "waiterSub UUID biçiminde olmalıdır")
+        String waiterSub,
 
         @Schema(description = "Masa kullanımda mı? (gönderilmezse true)", example = "true")
         Boolean active) {

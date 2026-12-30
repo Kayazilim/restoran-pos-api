@@ -18,10 +18,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -55,7 +57,7 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String BASIC_CHALLENGE = "Basic realm=\"restoran-pos\", charset=\"UTF-8\"";
+    private static final String BEARER_CHALLENGE = "Bearer";
     private static final int MAX_DETAIL_LENGTH = 200;
 
     private final Clock clock;
@@ -66,6 +68,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PosException.class)
     public ResponseEntity<ApiError> handlePosException(PosException ex, HttpServletRequest request) {
+        if (ex.getStatus() == HttpStatus.FORBIDDEN) {
+            logDenied(HttpStatus.FORBIDDEN, ex, request);
+        }
         return build(ex.getStatus(), ex.getMessage(), ex.getDetails(), request);
     }
 
@@ -158,22 +163,37 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiError> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        if (ex instanceof AuthenticationServiceException) {
+            logDenied(HttpStatus.SERVICE_UNAVAILABLE, ex, request);
+            // Token doğrulanamadı çünkü imza anahtarları alınamadı: istemcinin değil, altyapının hatası.
+            return build(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Kimlik doğrulama şu anda yapılamıyor; kimlik servisine ulaşılamıyor.", List.of(), request);
+        }
+        logDenied(HttpStatus.UNAUTHORIZED, ex, request);
         String message = switch (ex) {
-            case DisabledException disabled -> "Kullanıcı hesabı pasif durumda; lütfen yöneticinize başvurun.";
-            case BadCredentialsException badCredentials -> "Kullanıcı adı veya parola hatalı.";
+            case OAuth2AuthenticationException invalidToken ->
+                    "Erişim anahtarı geçersiz veya süresi dolmuş; lütfen yeniden giriş yapın.";
             case InsufficientAuthenticationException insufficient ->
-                    "Bu kaynağa erişmek için HTTP Basic kimlik doğrulaması gerekiyor.";
+                    "Bu kaynağa erişmek için 'Authorization: Bearer <token>' başlığı gerekiyor.";
             default -> "Kimlik doğrulaması başarısız.";
         };
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE);
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE);
         return build(HttpStatus.UNAUTHORIZED, message, List.of(), request, headers);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        logDenied(HttpStatus.FORBIDDEN, ex, request);
         return build(HttpStatus.FORBIDDEN,
                 "Bu işlem için yetkiniz yok (rolünüz bu uç noktaya erişemez).", List.of(), request);
+    }
+
+    /** 401/403 (ve anahtar alınamadığında 503) reddi: yalnız metot, yol, sebep sınıfı ve varsa kullanıcı kimliği; token asla yazılmaz. */
+    private static void logDenied(HttpStatus status, Exception ex, HttpServletRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        log.warn("{} reddedildi: {} {} sebep={} sub={}", status.value(), request.getMethod(), request.getRequestURI(),
+                ex.getClass().getSimpleName(), authentication == null ? "-" : authentication.getName());
     }
 
     @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
@@ -194,7 +214,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("Veri bütünlüğü ihlali: {}", NestedExceptionUtils.getMostSpecificCause(ex).getMessage());
+        // Veritabanı mesajı çakışan değeri içerebildiği için yalnız kısıt adı / hata sınıfı yazılır.
+        var violation = findCause(ex, org.hibernate.exception.ConstraintViolationException.class);
+        log.warn("Veri bütünlüğü ihlali: kısıt={} sınıf={}",
+                violation != null ? violation.getConstraintName() : "-",
+                NestedExceptionUtils.getMostSpecificCause(ex).getClass().getSimpleName());
         return build(HttpStatus.CONFLICT,
                 "İşlem veri bütünlüğü kuralını ihlal ediyor (tekrarlanan benzersiz değer veya ilişkili kayıt).",
                 List.of(), request);

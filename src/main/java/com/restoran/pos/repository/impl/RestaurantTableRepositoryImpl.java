@@ -50,12 +50,21 @@ public class RestaurantTableRepositoryImpl implements RestaurantTableRepository 
     }
 
     @Override
-    public List<RestaurantTable> findByWaiterId(Long waiterId) {
+    public List<RestaurantTable> findByWaiterSub(String waiterSub) {
         return entityManager.createQuery(
-                        "SELECT t FROM RestaurantTable t WHERE t.waiter.id = :waiterId ORDER BY t.tableNumber",
+                        "SELECT t FROM RestaurantTable t WHERE t.waiterSub = :waiterSub ORDER BY t.tableNumber",
                         RestaurantTable.class)
-                .setParameter("waiterId", waiterId)
+                .setParameter("waiterSub", waiterSub)
                 .getResultList();
+    }
+
+    @Override
+    public Optional<RestaurantTable> findByCustomerSub(String customerSub) {
+        return entityManager.createQuery(
+                        "SELECT t FROM RestaurantTable t WHERE t.customerSub = :customerSub", RestaurantTable.class)
+                .setParameter("customerSub", customerSub)
+                .getResultList().stream()
+                .findFirst();
     }
 
     @Override
@@ -81,13 +90,5 @@ public class RestaurantTableRepositoryImpl implements RestaurantTableRepository 
             query.setParameter("excludeId", excludeId);
         }
         return query.getSingleResult() > 0;
-    }
-
-    @Override
-    public long countByWaiterId(Long waiterId) {
-        return entityManager.createQuery(
-                        "SELECT COUNT(t) FROM RestaurantTable t WHERE t.waiter.id = :waiterId", Long.class)
-                .setParameter("waiterId", waiterId)
-                .getSingleResult();
     }
 }

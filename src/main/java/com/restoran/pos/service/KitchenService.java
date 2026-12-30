@@ -6,6 +6,7 @@ import com.restoran.pos.entity.OrderStatus;
 import com.restoran.pos.security.CurrentUser;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface KitchenService {
@@ -16,6 +17,6 @@ public interface KitchenService {
 
     KitchenOrderResponse updateStatus(Long id, KitchenStatusPatchRequest request);
 
-    /** Mutfak ekranını, yeni sipariş geldiğinde sunucunun haber verdiği SSE kanalına bağlar. */
-    SseEmitter subscribe(CurrentUser user);
+    /** Mutfak ekranını, yeni sipariş geldiğinde sunucunun haber verdiği SSE kanalına bağlar; bağlantı token süresini (expiresAt) aşamaz. */
+    SseEmitter subscribe(CurrentUser user, Instant expiresAt);
 }

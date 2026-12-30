@@ -1,7 +1,6 @@
 package com.restoran.pos.dto.table;
 
 import com.restoran.pos.entity.RestaurantTable;
-import com.restoran.pos.entity.UserAccount;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
@@ -14,17 +13,16 @@ public record TableResponse(
         @Schema(example = "Salon") String location,
         boolean active,
         @Schema(description = "Masada açık adisyon varsa true") boolean occupied,
-        @Schema(example = "2") Long waiterId,
+        @Schema(description = "Garsonun kimlik servisindeki kimliği", example = "00000000-0000-4000-8000-000000000002")
+        String waiterSub,
         @Schema(example = "Ahmet Garson") String waiterName,
         Instant createdAt,
         Instant updatedAt) {
 
     public static TableResponse from(RestaurantTable table, boolean occupied) {
-        UserAccount waiter = table.getWaiter();
         return new TableResponse(table.getId(), table.getTableNumber(), table.getCapacity(), table.getLocation(),
                 table.isActive(), occupied,
-                waiter != null ? waiter.getId() : null,
-                waiter != null ? waiter.getFullName() : null,
+                table.getWaiterSub(), table.getWaiterName(),
                 table.getCreatedAt(), table.getUpdatedAt());
     }
 }

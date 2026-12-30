@@ -2,24 +2,15 @@ package com.restoran.pos.service.impl;
 
 import com.restoran.pos.entity.DocumentType;
 import com.restoran.pos.entity.KnowledgeDocument;
-import com.restoran.pos.entity.Permission;
 import com.restoran.pos.entity.Product;
 import com.restoran.pos.entity.RestaurantTable;
-import com.restoran.pos.entity.Role;
-import com.restoran.pos.entity.UserAccount;
 import com.restoran.pos.repository.KnowledgeDocumentRepository;
-import com.restoran.pos.repository.PermissionRepository;
 import com.restoran.pos.repository.ProductRepository;
 import com.restoran.pos.repository.RestaurantTableRepository;
-import com.restoran.pos.repository.RoleRepository;
-import com.restoran.pos.repository.UserAccountRepository;
-import com.restoran.pos.security.Permissions;
-import com.restoran.pos.security.SystemRoles;
 import com.restoran.pos.service.DataSeedService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StreamUtils;
@@ -29,51 +20,35 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * İlk açılışta örnek verileri yükler. Veriler MySQL'de kalıcı olduğundan sonraki açılışlarda yalnızca
- * yetkiler ve sistem rolleri koddaki tanımla eşitlenir; mevcut kayıtlar korunur.
+ * İlk açılışta örnek verileri yükler. Veriler MySQL'de kalıcı olduğundan sonraki açılışlarda mevcut
+ * kayıtlar korunur. Kullanıcı, rol ve yetkiler kimlik servisinin sorumluluğundadır.
  */
 @Service
 public class DataSeedServiceImpl implements DataSeedService {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeedServiceImpl.class);
 
-    private final PermissionRepository permissionRepository;
-    private final RoleRepository roleRepository;
-    private final UserAccountRepository userAccountRepository;
     private final RestaurantTableRepository tableRepository;
     private final ProductRepository productRepository;
     private final KnowledgeDocumentRepository documentRepository;
-    private final PasswordEncoder passwordEncoder;
 
-    public DataSeedServiceImpl(PermissionRepository permissionRepository,
-                               RoleRepository roleRepository,
-                               UserAccountRepository userAccountRepository,
-                               RestaurantTableRepository tableRepository,
+    public DataSeedServiceImpl(RestaurantTableRepository tableRepository,
                                ProductRepository productRepository,
-                               KnowledgeDocumentRepository documentRepository,
-                               PasswordEncoder passwordEncoder) {
-        this.permissionRepository = permissionRepository;
-        this.roleRepository = roleRepository;
-        this.userAccountRepository = userAccountRepository;
+                               KnowledgeDocumentRepository documentRepository) {
         this.tableRepository = tableRepository;
         this.productRepository = productRepository;
         this.documentRepository = documentRepository;
-        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
     public void seed() {
-        Map<String, Permission> permissions = syncPermissions();
-        Map<String, Role> roles = syncSystemRoles(permissions);
-        if (userAccountRepository.count() == 0) {
-            seedUsersAndTables(roles);
-            log.info("Örnek kullanıcılar ve masalar yüklendi.");
+        if (tableRepository.findAll().isEmpty()) {
+            seedTables();
+            log.info("Örnek masalar yüklendi.");
         }
         if (productRepository.findAll().isEmpty()) {
             seedProducts();
@@ -85,58 +60,23 @@ public class DataSeedServiceImpl implements DataSeedService {
         }
     }
 
-    private Map<String, Permission> syncPermissions() {
-        Map<String, Permission> permissions = new HashMap<>();
-        Permissions.DESCRIPTIONS.forEach((name, description) -> permissions.put(name,
-                permissionRepository.findByName(name)
-                        .orElseGet(() -> permissionRepository.save(new Permission(name, description)))));
-        return permissions;
-    }
-
-    private Map<String, Role> syncSystemRoles(Map<String, Permission> permissions) {
-        Map<String, Role> roles = new HashMap<>();
-        for (SystemRoles.Definition definition : SystemRoles.DEFINITIONS) {
-            List<Permission> rolePermissions = definition.permissions().stream().map(permissions::get).toList();
-            Role role = roleRepository.findByName(definition.name()).orElse(null);
-            if (role == null) {
-                role = new Role(definition.name(), definition.description(), true);
-                role.replacePermissions(rolePermissions);
-                roleRepository.save(role);
-            } else {
-                role.setDescription(definition.description());
-                role.replacePermissions(rolePermissions);
-                roleRepository.update(role);
-            }
-            roles.put(role.getName(), role);
-        }
-        return roles;
-    }
-
-    private void seedUsersAndTables(Map<String, Role> roles) {
-        createUser("yonetici", "Yonetici123!", "Ayşe Yönetici", true, roles.get(SystemRoles.YONETICI), null);
-        UserAccount waiter1 = createUser("garson1", "Garson123!", "Ahmet Garson", true, roles.get(SystemRoles.GARSON), null);
-        UserAccount waiter2 = createUser("garson2", "Garson123!", "Elif Garson", true, roles.get(SystemRoles.GARSON), null);
-        createUser("kasiyer", "Kasiyer123!", "Mehmet Kasiyer", true, roles.get(SystemRoles.KASIYER), null);
-        createUser("mutfak", "Mutfak123!", "Fatma Mutfak", true, roles.get(SystemRoles.MUTFAK), null);
-        // Aktiflik bilgisini göstermek için pasif bir hesap: doğru parolayla bile giriş yapamaz (401).
-        createUser("pasif.garson", "Garson123!", "Pasif Garson", false, roles.get(SystemRoles.GARSON), null);
-
+    /** Demo masaları; garson ve müşteri kimlikleri kimlik servisinin tohum hesaplarıyla aynıdır. */
+    private void seedTables() {
         for (int number = 1; number <= 6; number++) {
-            UserAccount waiter = number <= 3 ? waiter1 : waiter2;
             String location = number <= 4 ? "Salon" : "Bahçe";
-            RestaurantTable table = tableRepository.save(
-                    new RestaurantTable(number, number % 3 == 0 ? 6 : 4, location, waiter, true));
-            createUser("masa-" + number, "qr-masa-" + number, "Masa " + number + " müşterisi", true,
-                    roles.get(SystemRoles.MUSTERI), table);
+            RestaurantTable table = new RestaurantTable(number, number % 3 == 0 ? 6 : 4, location, true);
+            if (number <= 3) {
+                table.assignWaiter(seedSub(2), "Ahmet Garson");
+            } else {
+                table.assignWaiter(seedSub(3), "Elif Garson");
+            }
+            table.setCustomerSub(seedSub(100 + number));
+            tableRepository.save(table);
         }
     }
 
-    private UserAccount createUser(String username, String password, String fullName, boolean enabled,
-                                   Role role, RestaurantTable table) {
-        UserAccount user = new UserAccount(username, passwordEncoder.encode(password), fullName, enabled);
-        user.replaceRoles(List.of(role));
-        user.setTable(table);
-        return userAccountRepository.save(user);
+    private static String seedSub(int number) {
+        return "00000000-0000-4000-8000-%012d".formatted(number);
     }
 
     private void seedProducts() {

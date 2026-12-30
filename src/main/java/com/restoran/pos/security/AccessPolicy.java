@@ -1,13 +1,16 @@
 package com.restoran.pos.security;
 
+import com.restoran.pos.entity.Bill;
+import com.restoran.pos.entity.BillStatus;
+import com.restoran.pos.entity.CustomerOrder;
 import com.restoran.pos.entity.RestaurantTable;
-import com.restoran.pos.entity.UserAccount;
-import com.restoran.pos.exception.ForbiddenOperationException;
+import com.restoran.pos.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Component;
 
 /**
- * Kayıt sahipliği denetimi: garson yalnızca kendisine atanmış masaların, müşteri yalnızca bağlı olduğu
- * masanın kayıtlarına erişir. ALL_TABLES_ACCESS yetkisine sahip roller (kasiyer, yönetici) tüm masaları görür.
+ * Kayıt sahipliği denetimi: garson kendisine atanmış masaların ve kendi açtığı siparişlerin, müşteri yalnızca
+ * bağlı olduğu masanın açık adisyonundaki kayıtların sahibidir. ALL_TABLES_ACCESS yetkisine sahip roller
+ * (kasiyer, yönetici) tümünü görür. Görülmemesi gereken kayıt, var olmayan kayıtla aynı 404 mesajını alır.
  */
 @Component
 public class AccessPolicy {
@@ -20,18 +23,32 @@ public class AccessPolicy {
         if (user.isTableBound()) {
             return table.getId().equals(user.tableId());
         }
-        if (hasAllTablesAccess(user)) {
-            return true;
+        return hasAllTablesAccess(user) || user.sub().equals(table.getWaiterSub());
+    }
+
+    public boolean canAccessOrder(CurrentUser user, CustomerOrder order) {
+        if (user.isTableBound()) {
+            return order.getTable().getId().equals(user.tableId()) && order.getBill().getStatus() == BillStatus.OPEN;
         }
-        UserAccount waiter = table.getWaiter();
-        return waiter != null && waiter.getId().equals(user.id());
+        return user.sub().equals(order.getOwnerSub()) || canAccessTable(user, order.getTable());
     }
 
     public void checkTableAccess(CurrentUser user, RestaurantTable table) {
         if (!canAccessTable(user, table)) {
-            throw new ForbiddenOperationException(user.isTableBound()
-                    ? "Yalnızca kendi masanızın kayıtlarına erişebilirsiniz."
-                    : "Masa " + table.getTableNumber() + " size atanmamış; bu masanın kayıtlarına erişemezsiniz.");
+            throw ResourceNotFoundException.of("Masa", table.getId());
+        }
+    }
+
+    public void checkOrderAccess(CurrentUser user, CustomerOrder order) {
+        if (!canAccessOrder(user, order)) {
+            throw ResourceNotFoundException.of("Sipariş", order.getId());
+        }
+    }
+
+    public void checkBillAccess(CurrentUser user, Bill bill) {
+        if (!canAccessTable(user, bill.getTable())
+                || (user.isTableBound() && bill.getStatus() != BillStatus.OPEN)) {
+            throw ResourceNotFoundException.of("Adisyon", bill.getId());
         }
     }
 }

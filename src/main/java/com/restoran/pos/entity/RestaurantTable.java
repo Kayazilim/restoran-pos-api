@@ -2,12 +2,9 @@ package com.restoran.pos.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -39,9 +36,16 @@ public class RestaurantTable {
     @Column(name = "active", nullable = false)
     private boolean active;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "waiter_id")
-    private UserAccount waiter;
+    /** Atanmış garsonun kimlik servisindeki kimliği; ad yalnızca görüntüleme kopyasıdır. */
+    @Column(name = "waiter_sub", length = 36)
+    private String waiterSub;
+
+    @Column(name = "waiter_name", length = 100)
+    private String waiterName;
+
+    /** Masanın QR müşteri hesabının kimlik servisindeki kimliği. */
+    @Column(name = "customer_sub", unique = true, length = 36)
+    private String customerSub;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -57,11 +61,10 @@ public class RestaurantTable {
         // JPA için gerekli
     }
 
-    public RestaurantTable(Integer tableNumber, Integer capacity, String location, UserAccount waiter, boolean active) {
+    public RestaurantTable(Integer tableNumber, Integer capacity, String location, boolean active) {
         this.tableNumber = tableNumber;
         this.capacity = capacity;
         this.location = location;
-        this.waiter = waiter;
         this.active = active;
     }
 
@@ -113,12 +116,26 @@ public class RestaurantTable {
         this.active = active;
     }
 
-    public UserAccount getWaiter() {
-        return waiter;
+    public String getWaiterSub() {
+        return waiterSub;
     }
 
-    public void setWaiter(UserAccount waiter) {
-        this.waiter = waiter;
+    public String getWaiterName() {
+        return waiterName;
+    }
+
+    /** İkisi birlikte değişir; null atama garsonu kaldırır. */
+    public void assignWaiter(String waiterSub, String waiterName) {
+        this.waiterSub = waiterSub;
+        this.waiterName = waiterName;
+    }
+
+    public String getCustomerSub() {
+        return customerSub;
+    }
+
+    public void setCustomerSub(String customerSub) {
+        this.customerSub = customerSub;
     }
 
     public Long getVersion() {

@@ -7,7 +7,7 @@ import com.restoran.pos.dto.order.OrderResponse;
 import com.restoran.pos.dto.order.OrderUpdateRequest;
 import com.restoran.pos.entity.OrderStatus;
 import com.restoran.pos.security.Permissions;
-import com.restoran.pos.security.PosUserDetails;
+import com.restoran.pos.security.CurrentUser;
 import com.restoran.pos.service.OrderService;
 import com.restoran.pos.util.IdempotencyKeys;
 import io.swagger.v3.oas.annotations.Operation;
@@ -54,16 +54,16 @@ public class OrderController {
     public List<OrderResponse> findAll(
             @Parameter(description = "Durum filtresi", example = "CONFIRMED") @RequestParam(required = false) OrderStatus status,
             @Parameter(description = "Masa filtresi", example = "1") @RequestParam(required = false) Long tableId,
-            @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return orderService.findAll(status, tableId, principal.currentUser());
+            @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return orderService.findAll(status, tableId, user);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('" + Permissions.ORDER_READ + "')")
     @Operation(summary = "Kimliğe göre sipariş getir (sipariş takibi)")
     public OrderResponse findById(@PathVariable Long id,
-                                  @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return orderService.findById(id, principal.currentUser());
+                                  @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return orderService.findById(id, user);
     }
 
     @PostMapping
@@ -80,8 +80,8 @@ public class OrderController {
             @Parameter(description = "İstemcinin her sipariş denemesi için ürettiği benzersiz anahtar (ör. UUID)", required = true)
             @RequestHeader(IdempotencyKeys.HEADER) String idempotencyKey,
             @Valid @RequestBody OrderCreateRequest request,
-            @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        OrderPlacementResult result = orderService.placeOrder(request, idempotencyKey, principal.currentUser());
+            @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        OrderPlacementResult result = orderService.placeOrder(request, idempotencyKey, user);
         if (result.replayed()) {
             return ResponseEntity.ok().header(IdempotencyKeys.REPLAYED_HEADER, "true").body(result.order());
         }
@@ -95,16 +95,16 @@ public class OrderController {
     @Operation(summary = "Siparişi tam güncelle (PUT)", description = "Garson, kendi masasındaki 'Onaylandı' durumundaki "
             + "siparişin kalemlerini değiştirir; stok farkı otomatik düzeltilir.")
     public OrderResponse update(@PathVariable Long id, @Valid @RequestBody OrderUpdateRequest request,
-                                @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return orderService.update(id, request, principal.currentUser());
+                                @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return orderService.update(id, request, user);
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasAuthority('" + Permissions.ORDER_WRITE + "')")
     @Operation(summary = "Siparişi kısmi güncelle (PATCH)", description = "Yalnızca gönderilen alanlar (not ve/veya kalemler) değişir.")
     public OrderResponse patch(@PathVariable Long id, @Valid @RequestBody OrderPatchRequest request,
-                               @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        return orderService.patch(id, request, principal.currentUser());
+                               @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        return orderService.patch(id, request, user);
     }
 
     @DeleteMapping("/{id}")
@@ -114,8 +114,8 @@ public class OrderController {
                     + "edilir ve tutar adisyondan düşülür. Adisyonda başka sipariş ve ödeme kalmazsa boş adisyon da silinir.")
     @ApiResponse(responseCode = "204", description = "Sipariş silindi")
     public ResponseEntity<Void> delete(@PathVariable Long id,
-                                       @Parameter(hidden = true) @AuthenticationPrincipal PosUserDetails principal) {
-        orderService.delete(id, principal.currentUser());
+                                       @Parameter(hidden = true) @AuthenticationPrincipal CurrentUser user) {
+        orderService.delete(id, user);
         return ResponseEntity.noContent().build();
     }
 }
