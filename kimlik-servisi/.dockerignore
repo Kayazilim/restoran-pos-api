@@ -1,8 +1,11 @@
 target/
 keys/
-*.pem
+data/
+docs/
+**/*.pem
 .git/
 .idea/
 .vscode/
 *.iml
-.env
+**/.env*
+**/*.log
